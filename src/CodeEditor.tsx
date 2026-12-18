@@ -18,7 +18,7 @@ export function CodeEditor({ path, value, onChange, onSave }: Props) {
 
   return (
     <Editor
-      path={path}
+      path={`file://${path}`}
       value={value}
       language={languageFromPath(path)}
       theme="hyades"

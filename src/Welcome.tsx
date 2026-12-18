@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { StarLogo } from "./StarLogo";
 import type { Project } from "./recentProjects";
 
-export type ToolCheck = { rust: boolean; node: boolean };
+export type ToolCheck = { rust: boolean; node: boolean; rust_analyzer?: boolean };
 
 type Props = {
   recents: Project[];
