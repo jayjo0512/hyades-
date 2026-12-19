@@ -4,6 +4,7 @@ import { Workshop, type EditorProps } from "./Workshop";
 import type { ProjectApi } from "./projectApi";
 import type { Autocomplete } from "./autocomplete";
 import type { OutputLine, Runner } from "./runner";
+import type { Remote } from "./remote";
 
 // A stand-in for Monaco: a plain text box with a Save button.
 function FakeEditor({ value, onChange, onSave }: EditorProps) {
@@ -126,5 +127,34 @@ describe("Workshop", () => {
     act(() => runner.finish(101));
     expect(await screen.findByText("Stopped with errors")).toBeTruthy();
     expect(screen.getByText("✗ Ended with code 101.")).toBeTruthy();
+  });
+
+  it("opens a file when Claude asks through MCP", async () => {
+    let open: (p: string) => void = () => {};
+    const remote: Remote = { onOpenFile: (cb) => ((open = cb), () => {}), onFileUpdated: () => () => {}, onRunStarted: () => () => {} };
+    render(<Workshop project={project} api={fakeApi()} Editor={FakeEditor} autocomplete={ready} runner={fakeRunner()} remote={remote} onClose={vi.fn()} />);
+    await act(async () => open("/p/lib.rs"));
+    expect(await screen.findByRole("tab", { name: "lib.rs" })).toBeTruthy();
+  });
+
+  it("refreshes an open file Claude saved, without losing unsaved typing elsewhere", async () => {
+    let updated: (p: string) => void = () => {};
+    const api = fakeApi();
+    const remote: Remote = { onOpenFile: () => () => {}, onFileUpdated: (cb) => ((updated = cb), () => {}), onRunStarted: () => () => {} };
+    render(<Workshop project={project} api={api} Editor={FakeEditor} autocomplete={ready} runner={fakeRunner()} remote={remote} onClose={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("button", { name: "lib.rs" }));
+    await screen.findByDisplayValue("fn main() {}");
+    api.readFile = () => Promise.resolve("fn main() { hello() }");
+    await act(async () => updated("/p/lib.rs"));
+    expect(await screen.findByDisplayValue("fn main() { hello() }")).toBeTruthy();
+    expect(screen.getByText("Claude saved lib.rs")).toBeTruthy();
+  });
+
+  it("shows Running when Claude presses Run", async () => {
+    let started: (t: "dev" | "build") => void = () => {};
+    const remote: Remote = { onOpenFile: () => () => {}, onFileUpdated: () => () => {}, onRunStarted: (cb) => ((started = cb), () => {}) };
+    render(<Workshop project={project} api={fakeApi()} Editor={FakeEditor} autocomplete={ready} runner={fakeRunner()} remote={remote} onClose={vi.fn()} />);
+    await act(async () => started("dev"));
+    expect(await screen.findByText("Running demo")).toBeTruthy();
   });
 });

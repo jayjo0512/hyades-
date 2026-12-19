@@ -5,6 +5,7 @@ import type { Project } from "./recentProjects";
 import type { ProjectApi } from "./projectApi";
 import type { Autocomplete, AutocompleteStatus } from "./autocomplete";
 import type { OutputLine, Runner } from "./runner";
+import type { Remote } from "./remote";
 
 export type EditorProps = {
   path: string;
@@ -32,6 +33,8 @@ type Props = {
   Editor: ComponentType<EditorProps>;
   autocomplete: Autocomplete;
   runner: Runner;
+  /** Things Claude does through the MCP connector. */
+  remote?: Remote;
   /** The Tasks panel on the right. Gets a way to write to Build output. */
   tasks?: (log: (text: string) => void) => ReactNode;
   onClose: () => void;
@@ -40,7 +43,7 @@ type Props = {
 const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path;
 
 /** The main window: files on the left, the editor in the middle, output below. */
-export function Workshop({ project, api, Editor, autocomplete, runner, tasks, onClose }: Props) {
+export function Workshop({ project, api, Editor, autocomplete, runner, remote, tasks, onClose }: Props) {
   const [files, setFiles] = useState<OpenFile[]>([]);
   const [active, setActive] = useState<string | null>(null);
   const [output, setOutput] = useState<OutputLine[]>([{ line: "Ready. Press ▶ Run to build and launch your app.", error: false }]);
@@ -108,6 +111,26 @@ export function Workshop({ project, api, Editor, autocomplete, runner, tasks, on
     },
     [api, files],
   );
+
+  // Claude opened a file, saved one, or pressed Run/Build through MCP.
+  useEffect(() => {
+    if (!remote) return;
+    const offs = [
+      remote.onOpenFile((path) => void openFile(path)),
+      remote.onFileUpdated(async (path) => {
+        const text = await api.readFile(path).catch(() => null);
+        if (text === null) return;
+        // Only refresh files without unsaved edits, so nobody's typing is lost.
+        setFiles((fs) => fs.map((f) => (f.path === path && f.text === f.saved ? { ...f, text, saved: text } : f)));
+        setMessage(`Claude saved ${fileName(path)}`);
+      }),
+      remote.onRunStarted((task) => {
+        setOutput([]);
+        setRun(task === "dev" ? "running" : "building");
+      }),
+    ];
+    return () => offs.forEach((off) => off());
+  }, [remote, api, openFile, setMessage]);
 
   const current = files.find((f) => f.path === active) ?? null;
   const busy = run === "running" || run === "building";

@@ -1,7 +1,9 @@
 //! Hyades: the Rust side of the app.
 
+mod control;
 mod git;
 mod lsp;
+mod mcp;
 mod project_files;
 mod run;
 mod tools;
@@ -13,6 +15,11 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .manage(lsp::Lsp::default())
         .manage(run::Runner::default())
+        .manage(control::Control::default())
+        .setup(|app| {
+            control::start(app.handle().clone());
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             tools::check_tools,
             tools::install_rust_analyzer,
@@ -23,6 +30,7 @@ pub fn run() {
             git::git_current_branch,
             git::git_start_branch,
             git::git_push_branch,
+            control::set_open_project,
             run::run_app,
             run::build_app,
             run::stop_app,
@@ -32,4 +40,9 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running Hyades");
+}
+
+/// `Hyades --mcp`: the MCP connector Claude starts (see `mcp.rs`).
+pub fn serve_mcp() {
+    mcp::serve_stdio();
 }
