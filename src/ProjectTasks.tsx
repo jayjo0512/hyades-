@@ -4,6 +4,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { TasksPanel, type GitSteps } from "./TasksPanel";
 import { githubIssuesPlug } from "./plugs/githubIssues";
 import { mcpPlug } from "./plugs/mcpPlug";
+import { fetchPrStatuses } from "./prStatus";
 import type { PlugChoice } from "./plugs/types";
 
 /** Wires the Tasks panel to the real project: its git repo and its plugs. */
@@ -44,5 +45,7 @@ export function ProjectTasks({ root, onMessage }: { root: string; onMessage: (te
   );
 
   if (repo === undefined) return null;
-  return <TasksPanel choices={choices} githubRepo={repo} git={git} onMessage={onMessage} />;
+  const prStatuses = useMemo(() => (repo ? (branches: string[]) => fetchPrStatuses(repo, branches) : undefined), [repo]);
+
+  return <TasksPanel choices={choices} githubRepo={repo} git={git} onMessage={onMessage} prStatuses={prStatuses} />;
 }

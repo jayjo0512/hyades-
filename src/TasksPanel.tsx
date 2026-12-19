@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { branchForTask, type PlugChoice, type Task } from "./plugs/types";
 import { ChangesView } from "./ChangesView";
+import type { PrStatus } from "./prStatus";
 
 /** The git steps the panel needs. Swappable in tests. */
 export type ChangedFile = { path: string; status: "added" | "modified" | "deleted" | "renamed" };
@@ -29,12 +30,33 @@ type Props = {
   githubRepo: string | null;
   git: GitSteps;
   onMessage: (text: string) => void;
+  /** Pull request status per branch, from GitHub. Left out when the project isn't on GitHub. */
+  prStatuses?: (branches: string[]) => Promise<Record<string, PrStatus>>;
 };
+
+/** How often the cards check GitHub again while Hyades is open. */
+const PR_REFRESH_MS = 3 * 60 * 1000;
+
+function PrChip({ status }: { status: PrStatus }) {
+  const [text, color] =
+    status.state === "merged"
+      ? ["✓ Done · merged", "var(--green)"]
+      : status.state === "closed"
+        ? [`PR #${status.number} closed`, "var(--text-muted)"]
+        : status.tests === "passing"
+          ? [`PR #${status.number} · ✓ tests passing`, "var(--green)"]
+          : status.tests === "failing"
+            ? [`PR #${status.number} · ✗ tests failing`, "var(--star)"]
+            : status.tests === "running"
+              ? [`PR #${status.number} · tests running…`, "var(--gold)"]
+              : [`PR #${status.number} open`, "var(--blue)"];
+  return <span style={{ color, fontSize: 11.5, fontWeight: 500 }}>{text}</span>;
+}
 
 type Load = { state: "loading" } | { state: "ready"; tasks: Task[] } | { state: "error"; message: string };
 
 /** The Tasks panel: pick a task from your tracker, start work, send for review. */
-export function TasksPanel({ choices, githubRepo, git, onMessage }: Props) {
+export function TasksPanel({ choices, githubRepo, git, onMessage, prStatuses }: Props) {
   const [plugId, setPlugId] = useState(choices.find((c) => c.plug)?.id ?? choices[0]?.id ?? "");
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [picked, setPicked] = useState<Task | null>(null);
@@ -42,6 +64,8 @@ export function TasksPanel({ choices, githubRepo, git, onMessage }: Props) {
   const [busy, setBusy] = useState(false);
   const [review, setReview] = useState<{ message: string; changed: ChangedFile[] } | null>(null);
   const [showChanges, setShowChanges] = useState(false);
+  const [prs, setPrs] = useState<Record<string, PrStatus>>({});
+  const [prCheck, setPrCheck] = useState(0);
   const [working, setWorking] = useState<Task | null>(null);
 
   const choice = choices.find((c) => c.id === plugId);
@@ -62,6 +86,23 @@ export function TasksPanel({ choices, githubRepo, git, onMessage }: Props) {
       (e) => setLoad({ state: "error", message: String(e instanceof Error ? e.message : e) }),
     );
   }, [choice]);
+
+  // Each card shows its pull request: tests passing or failing, or Done once merged.
+  useEffect(() => {
+    if (!prStatuses || load.state !== "ready" || load.tasks.length === 0) return;
+    let live = true;
+    const check = () =>
+      prStatuses(load.tasks.map(branchForTask)).then(
+        (s) => live && setPrs(s),
+        () => {},
+      );
+    check();
+    const timer = setInterval(check, PR_REFRESH_MS);
+    return () => {
+      live = false;
+      clearInterval(timer);
+    };
+  }, [prStatuses, load, prCheck]);
 
   async function startWork() {
     if (!picked) return;
@@ -105,6 +146,7 @@ export function TasksPanel({ choices, githubRepo, git, onMessage }: Props) {
       }
       setReview(null);
       setShowChanges(false);
+      setTimeout(() => setPrCheck((n) => n + 1), 5000); // give GitHub a moment, then look again
     } catch (e) {
       onMessage(`Couldn't send for review: ${e}`);
     } finally {
@@ -135,10 +177,15 @@ export function TasksPanel({ choices, githubRepo, git, onMessage }: Props) {
         {load.state === "ready" &&
           load.tasks.map((t) => {
             const on = picked?.id === t.id;
+            const pr = prs[branchForTask(t)];
+            const done = pr?.state === "merged";
             return (
-              <button key={t.id} onClick={() => setPicked(t)} aria-pressed={on} style={{ textAlign: "left", padding: 12, borderRadius: 10, border: `1px solid ${on ? "var(--gold)" : "var(--raised)"}`, background: on ? "var(--selected)" : "var(--raised)", color: "var(--text)", display: "flex", flexDirection: "column", gap: 4 }}>
-                <span style={{ color: "var(--text-muted)", fontSize: 11.5 }}>#{t.id}</span>
-                <span style={{ fontWeight: 600 }}>{t.title}</span>
+              <button key={t.id} onClick={() => setPicked(t)} aria-pressed={on} style={{ textAlign: "left", padding: 12, borderRadius: 10, border: `1px solid ${on ? "var(--gold)" : "var(--raised)"}`, background: on ? "var(--selected)" : "var(--raised)", color: "var(--text)", display: "flex", flexDirection: "column", gap: 4, opacity: done ? 0.7 : 1 }}>
+                <span style={{ display: "flex", justifyContent: "space-between", gap: 8, color: "var(--text-muted)", fontSize: 11.5 }}>
+                  <span>#{t.id}</span>
+                  {pr && <PrChip status={pr} />}
+                </span>
+                <span style={{ fontWeight: 600, textDecoration: done ? "line-through" : "none" }}>{t.title}</span>
               </button>
             );
           })}
