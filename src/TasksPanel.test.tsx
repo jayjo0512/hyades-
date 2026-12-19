@@ -18,6 +18,7 @@ function fakeGit(start = "main"): GitSteps & { branch: string } {
     }),
     changedFiles: vi.fn(() => Promise.resolve([{ path: "src/lib.rs", status: "modified" as const }])),
     commitAll: vi.fn(() => Promise.resolve(true)),
+    fileDiff: () => Promise.resolve("@@ -1,1 +1,1 @@\n-small window\n+big window"),
     pushBranch: vi.fn(() => Promise.resolve()),
     openUrl: vi.fn(() => Promise.resolve()),
   };
@@ -49,7 +50,7 @@ describe("TasksPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Send for review" }));
     const box = await screen.findByLabelText("What did you change?");
     expect((box as HTMLTextAreaElement).value).toBe("#12 Window opens too small");
-    expect(screen.getByText("1 changed file")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Review 1 changed file" })).toBeTruthy();
     fireEvent.change(box, { target: { value: "Make the window bigger on launch" } });
     fireEvent.click(screen.getByRole("button", { name: "Commit, push & open PR" }));
 
@@ -86,5 +87,15 @@ describe("TasksPanel", () => {
     expect(pullRequestUrl("o/r", "t-0012-x", "Fix it", { id: "T-0012" }, false)).toBe(
       "https://github.com/o/r/compare/t-0012-x?expand=1&title=Fix+it&body=Task%3A+T-0012",
     );
+  });
+
+  it("opens the changes view from the send box", async () => {
+    const git = fakeGit("12-window-opens-too-small");
+    render(<TasksPanel choices={[issues]} githubRepo="o/r" git={git} onMessage={vi.fn()} />);
+    await screen.findByText("⎇ 12-window-opens-too-small");
+    fireEvent.click(screen.getByRole("button", { name: "Send for review" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Review 1 changed file" }));
+    expect(await screen.findByRole("dialog", { name: "Review changes" })).toBeTruthy();
+    expect(await screen.findByText("big window")).toBeTruthy();
   });
 });

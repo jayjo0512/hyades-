@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { branchForTask, type PlugChoice, type Task } from "./plugs/types";
+import { ChangesView } from "./ChangesView";
 
 /** The git steps the panel needs. Swappable in tests. */
 export type ChangedFile = { path: string; status: "added" | "modified" | "deleted" | "renamed" };
@@ -8,6 +9,8 @@ export type GitSteps = {
   currentBranch: () => Promise<string>;
   startBranch: (name: string) => Promise<void>;
   changedFiles: () => Promise<ChangedFile[]>;
+  /** One file's changes since the last commit, as a unified diff. */
+  fileDiff: (path: string) => Promise<string>;
   /** Commits everything with this message. False if there was nothing to commit. */
   commitAll: (message: string) => Promise<boolean>;
   pushBranch: (name: string) => Promise<void>;
@@ -38,6 +41,7 @@ export function TasksPanel({ choices, githubRepo, git, onMessage }: Props) {
   const [branch, setBranch] = useState("");
   const [busy, setBusy] = useState(false);
   const [review, setReview] = useState<{ message: string; changed: ChangedFile[] } | null>(null);
+  const [showChanges, setShowChanges] = useState(false);
   const [working, setWorking] = useState<Task | null>(null);
 
   const choice = choices.find((c) => c.id === plugId);
@@ -100,6 +104,7 @@ export function TasksPanel({ choices, githubRepo, git, onMessage }: Props) {
         await git.openUrl(pullRequestUrl(githubRepo, branch, review.message.split("\n")[0], task, choice?.id === "github"));
       }
       setReview(null);
+      setShowChanges(false);
     } catch (e) {
       onMessage(`Couldn't send for review: ${e}`);
     } finally {
@@ -148,9 +153,13 @@ export function TasksPanel({ choices, githubRepo, git, onMessage }: Props) {
             What did you change?
             <textarea value={review.message} onChange={(e) => setReview({ ...review, message: e.target.value })} rows={3} style={{ resize: "vertical", borderRadius: 8, border: "1px solid var(--border-strong)", background: "var(--bg)", color: "var(--text)", padding: 8, font: "inherit", fontWeight: 400 }} />
           </label>
-          <span style={{ color: "var(--text-muted)", fontSize: 12 }}>
-            {review.changed.length === 0 ? "No new changes. Everything is already committed." : `${review.changed.length} changed file${review.changed.length === 1 ? "" : "s"}`}
-          </span>
+          {review.changed.length === 0 ? (
+            <span style={{ color: "var(--text-muted)", fontSize: 12 }}>No new changes. Everything is already committed.</span>
+          ) : (
+            <button onClick={() => setShowChanges(true)} style={{ alignSelf: "flex-start", border: "none", background: "transparent", color: "var(--blue)", padding: 0, fontSize: 12, textDecoration: "underline" }}>
+              Review {review.changed.length} changed file{review.changed.length === 1 ? "" : "s"}
+            </button>
+          )}
           <button onClick={sendForReview} disabled={busy || !review.message.trim()} style={{ height: 40, borderRadius: 8, border: "none", background: "var(--blue)", color: "var(--bg)", fontWeight: 600, opacity: busy || !review.message.trim() ? 0.55 : 1 }}>
             {busy ? "Sending…" : "Commit, push & open PR"}
           </button>
@@ -164,6 +173,17 @@ export function TasksPanel({ choices, githubRepo, git, onMessage }: Props) {
         </button>
       )}
       <p style={{ margin: 0, color: "var(--text-muted)", fontSize: 11.5 }}>⎇ {branch || "no git branch"}</p>
+      {review && showChanges && (
+        <ChangesView
+          changed={review.changed}
+          fileDiff={git.fileDiff}
+          message={review.message}
+          onMessage={(message) => setReview({ ...review, message })}
+          busy={busy}
+          onSend={sendForReview}
+          onClose={() => setShowChanges(false)}
+        />
+      )}
     </aside>
   );
 }
