@@ -6,6 +6,7 @@ import { Workshop } from "./Workshop";
 import { CodeEditor } from "./CodeEditor";
 import { projectApi } from "./projectApi";
 import { rustAutocomplete } from "./autocomplete";
+import { ProjectTasks } from "./ProjectTasks";
 import { addRecent, loadRecents, projectFromPath, saveRecents, type Project } from "./recentProjects";
 
 const checkTools = () => invoke<ToolCheck>("check_tools");
@@ -33,5 +34,7 @@ export default function App() {
     return <Welcome recents={recents} onOpenFolder={openFolder} onOpenRecent={openProject} checkTools={checkTools} />;
   }
 
-  return <Workshop project={project} api={api} Editor={CodeEditor} autocomplete={rustAutocomplete} onClose={() => setProject(null)} />;
+  return <Workshop project={project} api={api} Editor={CodeEditor} autocomplete={rustAutocomplete}
+      tasks={(log) => <ProjectTasks root={project.path} onMessage={log} />}
+      onClose={() => setProject(null)} />;
 }

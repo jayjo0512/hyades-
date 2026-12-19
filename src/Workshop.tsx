@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ComponentType } from "react";
+import { useCallback, useEffect, useState, type ComponentType, type ReactNode } from "react";
 import { StarLogo } from "./StarLogo";
 import { FileTree } from "./FileTree";
 import type { Project } from "./recentProjects";
@@ -19,13 +19,15 @@ type Props = {
   api: ProjectApi;
   Editor: ComponentType<EditorProps>;
   autocomplete: Autocomplete;
+  /** The Tasks panel on the right. Gets a way to write to Build output. */
+  tasks?: (log: (text: string) => void) => ReactNode;
   onClose: () => void;
 };
 
 const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path;
 
 /** The main window: files on the left, the editor in the middle, output below. */
-export function Workshop({ project, api, Editor, autocomplete, onClose }: Props) {
+export function Workshop({ project, api, Editor, autocomplete, tasks, onClose }: Props) {
   const [files, setFiles] = useState<OpenFile[]>([]);
   const [active, setActive] = useState<string | null>(null);
   const [message, setMessage] = useState("Ready.");
@@ -131,6 +133,7 @@ export function Workshop({ project, api, Editor, autocomplete, onClose }: Props)
             <pre role="log" style={{ margin: 0, padding: "10px 16px", fontFamily: "var(--font-code)", fontSize: 12, color: "var(--text-soft)", overflow: "auto" }}>{message}</pre>
           </section>
         </main>
+        {tasks?.(setMessage)}
       </div>
 
       <footer style={{ display: "flex", gap: 18, alignItems: "center", padding: "0 14px", height: 28, background: "var(--panel)", borderTop: "1px solid var(--border)", color: "var(--text-muted)", fontSize: 11.5 }}>
