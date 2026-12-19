@@ -4,15 +4,20 @@ A free, open source workshop for building [Tauri](https://tauri.app) apps. Think
 
 Named after the Hyades, the star cluster in the head of Taurus the bull. Tauri's own logo is Theta Tauri, one of its stars.
 
-> Early days: this is version 0.1, still being built.
+> Version 0.2.0, for Mac (Apple Silicon and Intel). Free and use at your own risk.
 
-## What's coming in 0.1
+## What's in 0.2
 
-- A welcome window: new project, open a folder, recent projects
-- The workshop: file list, editor (Monaco) and build output
-- Autocomplete from day one, through rust-analyzer
-- Build and Run buttons for your Tauri app
-- A Tasks panel that plugs into your task tracker (GitHub Issues first)
+- **Set up my Mac:** one click installs what Tauri needs (Rust, Node and Apple's tools)
+- **Start a project:** new Tauri project, clone from GitHub, open a folder, or pick a recent one
+- **First-launch setup:** just me, me plus a few, or a team, and Hyades turns on the features that fit
+- **The workshop:** file list, Monaco editor and build output
+- **Autocomplete** from day one, through rust-analyzer
+- **Run, Stop and Build** buttons, with build errors you can click to jump to the line
+- **Changes view:** see what you changed, file by file, before it goes anywhere
+- **Send for review:** commits, pushes and opens a pull request, and checks for secrets (keys, passwords, .env files) first
+- **Tasks panel:** GitHub Issues out of the box, or your own tracker through an MCP plug, with pull request status on each task
+- **Update notice:** tells you when a new version is out, with a Download button
 
 ## Let Claude drive Hyades (MCP)
 
