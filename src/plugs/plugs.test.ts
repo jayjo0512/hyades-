@@ -29,3 +29,14 @@ describe("GitHub Issues plug", () => {
     await expect(githubIssuesPlug("o/private", fake).listTasks()).rejects.toThrow("GitHub said 404 for o/private");
   });
 });
+
+import { mcpPlug } from "./mcpPlug";
+
+describe("MCP plug", () => {
+  it("asks the Rust side for that plug's tasks", async () => {
+    const ask = async (id: string) => [{ id: "T-0012", title: `from ${id}` }];
+    const plug = mcpPlug("mytracker", "My Tracker", ask);
+    expect(plug.name).toBe("My Tracker");
+    expect(await plug.listTasks()).toEqual([{ id: "T-0012", title: "from mytracker" }]);
+  });
+});

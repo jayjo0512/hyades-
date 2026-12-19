@@ -4,6 +4,7 @@ mod control;
 mod git;
 mod lsp;
 mod mcp;
+mod mcp_plugs;
 mod project_files;
 mod run;
 mod tools;
@@ -31,6 +32,8 @@ pub fn run() {
             git::git_start_branch,
             git::git_push_branch,
             control::set_open_project,
+            mcp_plugs::list_mcp_plugs,
+            mcp_plugs::mcp_plug_tasks,
             run::run_app,
             run::build_app,
             run::stop_app,
