@@ -5,6 +5,7 @@
 
 use serde::Serialize;
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 /// Folders that are huge or generated, so the file list skips them.
@@ -25,6 +26,11 @@ pub fn inside_project(root: &str, path: &str) -> Result<PathBuf, String> {
     // A file being created doesn't exist yet, so check its folder instead.
     let checked = match fs::canonicalize(&full) {
         Ok(p) => p,
+        // A link whose target is missing would let a save create a file
+        // wherever it points, even outside the project, so refuse it.
+        Err(_) if fs::symlink_metadata(&full).is_ok() => {
+            return Err("That file is a link to somewhere that doesn't exist, so Hyades won't save through it".into());
+        }
         Err(_) => {
             let parent = full.parent().ok_or("Bad path")?;
             let name = full.file_name().ok_or("Bad path")?;
@@ -69,7 +75,20 @@ pub fn read_text_file(root: String, path: String) -> Result<String, String> {
 #[tauri::command]
 pub fn write_text_file(root: String, path: String, contents: String) -> Result<(), String> {
     let path = inside_project(&root, &path)?;
-    fs::write(path, contents).map_err(|e| format!("Can't save that file: {e}"))
+    save_without_following_links(&path, &contents).map_err(|e| format!("Can't save that file: {e}"))
+}
+
+/// Writes the file, but refuses if its name has turned into a link since
+/// we checked it, so nothing can slip in between the check and the save.
+fn save_without_following_links(path: &Path, contents: &str) -> std::io::Result<()> {
+    let mut opts = fs::OpenOptions::new();
+    opts.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.custom_flags(libc::O_NOFOLLOW);
+    }
+    opts.open(path)?.write_all(contents.as_bytes())
 }
 
 #[cfg(test)]
@@ -114,5 +133,42 @@ mod tests {
         let root = p.path().to_str().unwrap().to_string();
         assert!(read_text_file(root.clone(), "../../etc/passwd".into()).is_err());
         assert!(write_text_file(root, "/tmp/hyades-escape.txt".into(), "x".into()).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn refuses_to_save_through_a_dangling_link_that_points_outside() {
+        let p = project();
+        let outside = tempfile::tempdir().unwrap();
+        let target = outside.path().join("planted.txt");
+        std::os::unix::fs::symlink(&target, p.path().join("src/trap.txt")).unwrap();
+        let root = p.path().to_str().unwrap().to_string();
+        assert!(write_text_file(root, "src/trap.txt".into(), "gotcha".into()).is_err());
+        assert!(!target.exists(), "nothing should be created outside the project");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn refuses_a_link_that_points_outside_even_when_its_target_exists() {
+        let p = project();
+        let outside = tempfile::tempdir().unwrap();
+        let target = outside.path().join("real.txt");
+        fs::write(&target, "keep me").unwrap();
+        std::os::unix::fs::symlink(&target, p.path().join("src/sneaky.txt")).unwrap();
+        let root = p.path().to_str().unwrap().to_string();
+        assert!(write_text_file(root, "src/sneaky.txt".into(), "gotcha".into()).is_err());
+        assert_eq!(fs::read_to_string(&target).unwrap(), "keep me");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn save_refuses_when_the_name_is_a_link() {
+        let dir = tempfile::tempdir().unwrap();
+        let real = dir.path().join("real.txt");
+        fs::write(&real, "keep me").unwrap();
+        let link = dir.path().join("link.txt");
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        assert!(save_without_following_links(&link, "gotcha").is_err());
+        assert_eq!(fs::read_to_string(&real).unwrap(), "keep me");
     }
 }
