@@ -1,4 +1,5 @@
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
+import type { editor as MonacoEditor } from "monaco-editor";
 import Editor from "@monaco-editor/react";
 import "./monacoSetup";
 import { languageFromPath } from "./language";
@@ -8,13 +9,24 @@ type Props = {
   value: string;
   onChange: (value: string) => void;
   onSave: () => void;
+  goTo?: { line: number; column: number; key: number };
 };
 
 /** The code editor: Monaco, in Hyades colors. Cmd+S (Ctrl+S) saves. */
-export function CodeEditor({ path, value, onChange, onSave }: Props) {
+export function CodeEditor({ path, value, onChange, onSave, goTo }: Props) {
   // Monaco keeps the first function it is given, so point it at the latest one.
   const saveRef = useRef(onSave);
   saveRef.current = onSave;
+  const editorRef = useRef<MonacoEditor.IStandaloneCodeEditor | null>(null);
+
+  // Jump to a line, e.g. after clicking an error in Build output.
+  useEffect(() => {
+    const ed = editorRef.current;
+    if (!ed || !goTo) return;
+    ed.revealLineInCenter(goTo.line);
+    ed.setPosition({ lineNumber: goTo.line, column: goTo.column });
+    ed.focus();
+  }, [goTo?.key, path]);
 
   return (
     <Editor
@@ -24,6 +36,7 @@ export function CodeEditor({ path, value, onChange, onSave }: Props) {
       theme="hyades"
       onChange={(v) => onChange(v ?? "")}
       onMount={(editor, monaco) => {
+        editorRef.current = editor;
         editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => saveRef.current());
       }}
       options={{
