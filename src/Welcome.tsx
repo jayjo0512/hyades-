@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { StarLogo } from "./StarLogo";
 import type { Project } from "./recentProjects";
 import { SetupTools, type ToolName } from "./SetupTools";
+import { StartProject, type StartSteps } from "./StartProject";
 
 export type ToolCheck = { rust: boolean; node: boolean; rust_analyzer?: boolean; xcode?: boolean };
 
@@ -13,10 +14,13 @@ type Props = {
   /** Installs a missing tool. Without it, missing tools are only named. */
   installTool?: (tool: ToolName) => Promise<void>;
   onOpenSettings?: () => void;
+  /** New project and Clone. Without them those buttons say coming soon. */
+  start?: StartSteps;
+  onOpenPath?: (path: string) => void;
 };
 
 /** What you see when Hyades opens: start something, or pick up where you left off. */
-export function Welcome({ recents, onOpenFolder, onOpenRecent, checkTools, installTool, onOpenSettings }: Props) {
+export function Welcome({ recents, onOpenFolder, onOpenRecent, checkTools, installTool, onOpenSettings, start, onOpenPath }: Props) {
   const [tools, setTools] = useState<ToolCheck | null>(null);
 
   useEffect(() => {
@@ -34,13 +38,21 @@ export function Welcome({ recents, onOpenFolder, onOpenRecent, checkTools, insta
           <p style={{ margin: 0, color: "var(--text-soft)", fontSize: 14 }}>A free workshop for building Tauri apps</p>
         </div>
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-          <button style={primary} disabled title="Coming soon">
-            ＋ New Tauri project <span style={{ fontWeight: 400, opacity: 0.7 }}>· coming soon</span>
-          </button>
+          {start && onOpenPath ? (
+            <StartProject kind="new" steps={start} onOpen={onOpenPath} buttonStyle={primary}>＋ New Tauri project</StartProject>
+          ) : (
+            <button style={primary} disabled title="Coming soon">
+              ＋ New Tauri project <span style={{ fontWeight: 400, opacity: 0.7 }}>· coming soon</span>
+            </button>
+          )}
           <button style={secondary} onClick={onOpenFolder}>Open a folder</button>
-          <button style={secondary} disabled title="Coming soon">
-            Clone from GitHub <span style={{ color: "var(--text-muted)" }}>· coming soon</span>
-          </button>
+          {start && onOpenPath ? (
+            <StartProject kind="clone" steps={start} onOpen={onOpenPath} buttonStyle={secondary}>Clone from GitHub</StartProject>
+          ) : (
+            <button style={secondary} disabled title="Coming soon">
+              Clone from GitHub <span style={{ color: "var(--text-muted)" }}>· coming soon</span>
+            </button>
+          )}
         </div>
         {onOpenSettings && (
           <button onClick={onOpenSettings} style={{ alignSelf: "center", border: "none", background: "transparent", color: "var(--text-muted)", textDecoration: "underline" }}>
