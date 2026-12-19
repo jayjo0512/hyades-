@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { TasksPanel, type GitSteps } from "./TasksPanel";
+import { TasksPanel, pullRequestUrl, type GitSteps } from "./TasksPanel";
 import type { PlugChoice } from "./plugs/types";
 
 const issues: PlugChoice = {
@@ -16,6 +16,8 @@ function fakeGit(start = "main"): GitSteps & { branch: string } {
     startBranch: vi.fn(async (name: string) => {
       g.branch = name;
     }),
+    changedFiles: vi.fn(() => Promise.resolve([{ path: "src/lib.rs", status: "modified" as const }])),
+    commitAll: vi.fn(() => Promise.resolve(true)),
     pushBranch: vi.fn(() => Promise.resolve()),
     openUrl: vi.fn(() => Promise.resolve()),
   };
@@ -37,15 +39,35 @@ describe("TasksPanel", () => {
     expect(git.startBranch).toHaveBeenCalledWith("12-window-opens-too-small");
   });
 
-  it("pushes the branch and opens GitHub's pull request page", async () => {
+  it("asks what you changed, then commits, pushes and opens the pull request", async () => {
+    const git = fakeGit();
+    render(<TasksPanel choices={[issues]} githubRepo="o/r" git={git} onMessage={vi.fn()} />);
+    fireEvent.click(await screen.findByText("Window opens too small"));
+    fireEvent.click(screen.getByRole("button", { name: "Start work on #12" }));
+    await screen.findByText("⎇ 12-window-opens-too-small");
+
+    fireEvent.click(screen.getByRole("button", { name: "Send for review" }));
+    const box = await screen.findByLabelText("What did you change?");
+    expect((box as HTMLTextAreaElement).value).toBe("#12 Window opens too small");
+    expect(screen.getByText("1 changed file")).toBeTruthy();
+    fireEvent.change(box, { target: { value: "Make the window bigger on launch" } });
+    fireEvent.click(screen.getByRole("button", { name: "Commit, push & open PR" }));
+
+    await vi.waitFor(() => expect(git.openUrl).toHaveBeenCalled());
+    expect(git.commitAll).toHaveBeenCalledWith("Make the window bigger on launch");
+    expect(git.pushBranch).toHaveBeenCalledWith("12-window-opens-too-small");
+    expect(git.openUrl).toHaveBeenCalledWith(
+      "https://github.com/o/r/compare/12-window-opens-too-small?expand=1&title=Make+the+window+bigger+on+launch&body=Closes+%2312",
+    );
+  });
+
+  it("won't commit without a message", async () => {
     const git = fakeGit("12-window-opens-too-small");
     render(<TasksPanel choices={[issues]} githubRepo="o/r" git={git} onMessage={vi.fn()} />);
     await screen.findByText("⎇ 12-window-opens-too-small");
     fireEvent.click(screen.getByRole("button", { name: "Send for review" }));
-    await vi.waitFor(() =>
-      expect(git.openUrl).toHaveBeenCalledWith("https://github.com/o/r/compare/12-window-opens-too-small?expand=1"),
-    );
-    expect(git.pushBranch).toHaveBeenCalledWith("12-window-opens-too-small");
+    fireEvent.change(await screen.findByLabelText("What did you change?"), { target: { value: "  " } });
+    expect((screen.getByRole("button", { name: "Commit, push & open PR" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("won't send main for review", async () => {
@@ -58,5 +80,11 @@ describe("TasksPanel", () => {
     const notGithub: PlugChoice = { id: "github", name: "GitHub Issues", plug: null, reason: "This project isn't on GitHub." };
     render(<TasksPanel choices={[notGithub]} githubRepo={null} git={fakeGit()} onMessage={vi.fn()} />);
     expect(await screen.findByText("This project isn't on GitHub.")).toBeTruthy();
+  });
+
+  it("links non-GitHub tasks in the pull request instead of closing them", () => {
+    expect(pullRequestUrl("o/r", "t-0012-x", "Fix it", { id: "T-0012" }, false)).toBe(
+      "https://github.com/o/r/compare/t-0012-x?expand=1&title=Fix+it&body=Task%3A+T-0012",
+    );
   });
 });

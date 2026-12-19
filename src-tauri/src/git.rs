@@ -64,6 +64,60 @@ pub fn git_start_branch(root: String, name: String) -> Result<(), String> {
     git(&root, &["switch", "-c", &name]).map(|_| ())
 }
 
+#[derive(serde::Serialize, Debug, PartialEq)]
+pub struct ChangedFile {
+    pub path: String,
+    /// "added", "modified", "deleted" or "renamed"
+    pub status: String,
+}
+
+/// Reads `git status --porcelain` into a list of changed files.
+pub fn parse_status(porcelain: &str) -> Vec<ChangedFile> {
+    porcelain
+        .lines()
+        .filter(|l| l.len() > 3)
+        .map(|l| {
+            let code = &l[..2];
+            let path = l[3..].rsplit(" -> ").next().unwrap_or(&l[3..]).trim_matches('"').to_string();
+            let status = if code.contains('?') || code.contains('A') {
+                "added"
+            } else if code.contains('D') {
+                "deleted"
+            } else if code.contains('R') {
+                "renamed"
+            } else {
+                "modified"
+            };
+            ChangedFile { path, status: status.into() }
+        })
+        .collect()
+}
+
+/// Every file changed since the last commit, new files included.
+#[tauri::command]
+pub fn git_changed_files(root: String) -> Result<Vec<ChangedFile>, String> {
+    git(&root, &["status", "--porcelain", "--untracked-files=all"]).map(|s| parse_status(&s))
+}
+
+/// Saves all changes as one commit with the person's own words.
+/// Returns false when there was nothing to commit.
+#[tauri::command]
+pub fn git_commit_all(root: String, message: String) -> Result<bool, String> {
+    let message = message.trim();
+    if message.is_empty() {
+        return Err("Say what you changed first.".into());
+    }
+    if message.len() > 5000 {
+        return Err("That message is too long for a commit.".into());
+    }
+    if git(&root, &["status", "--porcelain", "--untracked-files=all"])?.is_empty() {
+        return Ok(false);
+    }
+    git(&root, &["add", "--all"])?;
+    // The message is passed as one argument, never through a shell.
+    git(&root, &["commit", "--quiet", "-m", message]).map(|_| true)
+}
+
 /// "Send for review": push the branch. The app then opens GitHub's
 /// pull request page for it in the browser.
 #[tauri::command]
@@ -117,6 +171,37 @@ mod tests {
         git(&root, &["switch", "-q", "main"]).unwrap();
         git_start_branch(root.clone(), "12-window-too-small".into()).unwrap();
         assert_eq!(git_current_branch(root).unwrap(), "12-window-too-small");
+    }
+
+    #[test]
+    fn lists_changed_new_and_deleted_files() {
+        let list = parse_status(" M src/lib.rs\n?? src/new.rs\n D old.txt\nR  a.rs -> b.rs\n");
+        let pairs: Vec<(&str, &str)> = list.iter().map(|c| (c.path.as_str(), c.status.as_str())).collect();
+        assert_eq!(pairs, [("src/lib.rs", "modified"), ("src/new.rs", "added"), ("old.txt", "deleted"), ("b.rs", "renamed")]);
+    }
+
+    #[test]
+    fn commits_every_change_with_the_persons_message() {
+        let dir = repo();
+        let root = dir.path().to_str().unwrap().to_string();
+        std::fs::write(dir.path().join("notes.txt"), "hello").unwrap();
+        assert_eq!(git_changed_files(root.clone()).unwrap().len(), 1);
+        assert!(git_commit_all(root.clone(), "Add notes; \"quoted\" $(not run)".into()).unwrap());
+        assert!(git_changed_files(root.clone()).unwrap().is_empty());
+        assert_eq!(git(&root, &["log", "-1", "--format=%s"]).unwrap(), "Add notes; \"quoted\" $(not run)");
+    }
+
+    #[test]
+    fn says_when_there_is_nothing_to_commit() {
+        let dir = repo();
+        let root = dir.path().to_str().unwrap().to_string();
+        assert!(!git_commit_all(root, "Nothing".into()).unwrap());
+    }
+
+    #[test]
+    fn needs_a_message_to_commit() {
+        let dir = repo();
+        assert!(git_commit_all(dir.path().to_str().unwrap().into(), "   ".into()).is_err());
     }
 
     #[test]
