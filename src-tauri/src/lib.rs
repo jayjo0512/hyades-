@@ -1,5 +1,6 @@
 //! Hyades: the Rust side of the app.
 
+mod claude_connect;
 mod control;
 mod git;
 mod lsp;
@@ -41,6 +42,9 @@ pub fn run() {
             git::git_secret_suspects,
             git::git_file_diff,
             control::set_open_project,
+            claude_connect::claude_status,
+            claude_connect::connect_claude,
+            claude_connect::disconnect_claude,
             mcp_plugs::list_mcp_plugs,
             mcp_plugs::mcp_plug_tasks,
             mcp_plugs::mcp_plug_needs_ok,

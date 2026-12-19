@@ -23,7 +23,11 @@ Named after the Hyades, the star cluster in the head of Taurus the bull. Tauri's
 
 Hyades has its own MCP connector, so Claude (or any app that speaks MCP) can open files, save them, press Run or Build, and read the build output, all in the Hyades window you're looking at.
 
-Add this to Claude's MCP settings (`claude_desktop_config.json`), with Hyades installed in Applications:
+To hook it up, open **Settings** in Hyades and press **Connect to Claude**, then quit and reopen Claude. That's it. Hyades adds itself to Claude's settings (and keeps a backup of the old file). If you move Hyades later, Settings shows a **Fix** button.
+
+<details><summary>Doing it by hand instead</summary>
+
+Add this to `claude_desktop_config.json`, with Hyades installed in Applications:
 
 ```json
 {
@@ -35,6 +39,8 @@ Add this to Claude's MCP settings (`claude_desktop_config.json`), with Hyades in
   }
 }
 ```
+
+</details>
 
 Hyades needs to be open with a project for the tools to work. The connector only talks to Hyades on your own Mac, using a secret token that changes every time Hyades opens.
 

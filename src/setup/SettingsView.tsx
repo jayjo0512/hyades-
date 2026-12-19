@@ -1,12 +1,13 @@
+import { ConnectClaude, type ClaudeSteps } from "./ConnectClaude";
 import { FEATURE_INFO, featuresFor, type Features, type Mode, type Settings, type Tracker } from "./settings";
 
-type Props = { settings: Settings; onChange: (s: Settings) => void; onClose: () => void };
+type Props = { settings: Settings; onChange: (s: Settings) => void; onClose: () => void; claude?: ClaudeSteps };
 
 const MODE_NAMES: Record<Mode, string> = { solo: "Just me", small: "Me plus a few", team: "A team" };
 const TRACKER_NAMES: Record<Tracker, string> = { github: "GitHub Issues", plug: "Another tracker (MCP plug)", none: "None (hide Tasks)" };
 
 /** Settings: change the setup answers and flip each feature on or off. */
-export function SettingsView({ settings, onChange, onClose }: Props) {
+export function SettingsView({ settings, onChange, onClose, claude }: Props) {
   const setMode = (mode: Mode) => onChange({ ...settings, mode, features: featuresFor(mode) });
   const flip = (key: keyof Features) => onChange({ ...settings, features: { ...settings.features, [key]: !settings.features[key] } });
 
@@ -19,6 +20,8 @@ export function SettingsView({ settings, onChange, onClose }: Props) {
             Done
           </button>
         </div>
+
+        {claude && <ConnectClaude steps={claude} />}
 
         <label style={{ display: "flex", flexDirection: "column", gap: 6, fontWeight: 600 }}>
           Who's building with you?

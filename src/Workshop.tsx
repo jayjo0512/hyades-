@@ -7,6 +7,8 @@ import type { Autocomplete, AutocompleteStatus } from "./autocomplete";
 import type { OutputLine, Runner } from "./runner";
 import type { Remote } from "./remote";
 import { candidatePaths, findLocation } from "./errorLinks";
+import { SetupTools, type ToolName } from "./SetupTools";
+import type { ToolCheck } from "./Welcome";
 
 export type EditorProps = {
   path: string;
@@ -46,12 +48,21 @@ type Props = {
   tauriCheck?: () => Promise<{ text: string; url: string } | null>;
   /** Opens a web page (the upgrade notes). */
   openUrl?: (url: string) => void;
+  /** Checks for Rust, Node and Apple's tools, and installs what's missing. */
+  tools?: { check: () => Promise<ToolCheck>; install: (tool: ToolName) => Promise<void> };
 };
+
+const toolsMissing = (t: ToolCheck) => !t.rust || !t.node || t.xcode === false;
 
 const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path;
 
 /** The main window: files on the left, the editor in the middle, output below. */
-export function Workshop({ project, api, Editor, autocomplete, runner, remote, tasks, onOpenSettings, onClose, tauriCheck, openUrl }: Props) {
+export function Workshop({ project, api, Editor, autocomplete, runner, remote, tasks, onOpenSettings, onClose, tauriCheck, openUrl, tools }: Props) {
+  const [toolCheck, setToolCheck] = useState<ToolCheck | null>(null);
+  const recheckTools = useCallback(() => {
+    tools?.check().then(setToolCheck, () => {});
+  }, [tools]);
+  useEffect(recheckTools, [recheckTools]);
   const [tauriNote, setTauriNote] = useState<{ text: string; url: string } | null>(null);
   useEffect(() => {
     setTauriNote(null);
@@ -72,6 +83,7 @@ export function Workshop({ project, api, Editor, autocomplete, runner, remote, t
     const offOut = runner.onOutput(addLine);
     const offExit = runner.onExit((code) => {
       setRun(code === 0 ? "finished" : code === null ? "stopped" : "failed");
+      if (code !== 0 && code !== null) recheckTools();
       addLine({ line: code === 0 ? "✓ Done." : code === null ? "■ Stopped." : `✗ Ended with code ${code}.`, error: code !== 0 && code !== null });
     });
     return () => {
@@ -79,7 +91,7 @@ export function Workshop({ project, api, Editor, autocomplete, runner, remote, t
       offExit();
       void runner.stop(); // leaving the project stops its app
     };
-  }, [runner, addLine]);
+  }, [runner, addLine, recheckTools]);
 
   useEffect(() => {
     logRef.current?.scrollTo?.({ top: logRef.current.scrollHeight });
@@ -93,6 +105,7 @@ export function Workshop({ project, api, Editor, autocomplete, runner, remote, t
     } catch (e) {
       setRun("failed");
       addLine({ line: String(e), error: true });
+      recheckTools();
     }
   }
   const [status, setStatus] = useState<AutocompleteStatus>("starting");
@@ -233,6 +246,13 @@ export function Workshop({ project, api, Editor, autocomplete, runner, remote, t
               </div>
             ))}
           </div>
+
+          {tools && toolCheck && toolsMissing(toolCheck) && (
+            <div role="note" aria-label="Set up my Mac" style={{ display: "flex", flexDirection: "column", gap: 6, padding: "12px 16px", background: "var(--raised)", borderBottom: "1px solid var(--gold)", fontSize: 12.5 }}>
+              <strong>Run and Build need a few free tools on this Mac.</strong>
+              <SetupTools tools={toolCheck} checkTools={tools.check} installTool={tools.install} onDone={setToolCheck} />
+            </div>
+          )}
 
           {tauriNote && (
             <div role="note" aria-label="Tauri update" style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 14px", background: "var(--raised)", borderBottom: "1px solid var(--border)", fontSize: 12.5 }}>
