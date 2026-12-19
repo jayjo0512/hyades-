@@ -110,4 +110,10 @@ describe("TasksPanel", () => {
     render(<TasksPanel choices={[issues]} githubRepo="o/r" git={fakeGit()} onMessage={vi.fn()} prStatuses={prStatuses} />);
     expect(await screen.findByText("✓ Done · merged")).toBeTruthy();
   });
+
+  it("starts on a private MCP plug when setup said so", async () => {
+    const mine: PlugChoice = { id: "mcp:mine", name: "My Tracker", plug: { name: "My Tracker", listTasks: () => Promise.resolve([{ id: "T-0001", title: "From my tracker" }]) } };
+    render(<TasksPanel choices={[issues, mine]} githubRepo="o/r" git={fakeGit()} onMessage={vi.fn()} preferMcpPlug />);
+    expect(await screen.findByText("From my tracker")).toBeTruthy();
+  });
 });

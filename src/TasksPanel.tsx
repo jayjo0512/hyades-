@@ -32,6 +32,8 @@ type Props = {
   onMessage: (text: string) => void;
   /** Pull request status per branch, from GitHub. Left out when the project isn't on GitHub. */
   prStatuses?: (branches: string[]) => Promise<Record<string, PrStatus>>;
+  /** From setup: start on an MCP plug instead of GitHub Issues. */
+  preferMcpPlug?: boolean;
 };
 
 /** How often the cards check GitHub again while Hyades is open. */
@@ -56,8 +58,16 @@ function PrChip({ status }: { status: PrStatus }) {
 type Load = { state: "loading" } | { state: "ready"; tasks: Task[] } | { state: "error"; message: string };
 
 /** The Tasks panel: pick a task from your tracker, start work, send for review. */
-export function TasksPanel({ choices, githubRepo, git, onMessage, prStatuses }: Props) {
-  const [plugId, setPlugId] = useState(choices.find((c) => c.plug)?.id ?? choices[0]?.id ?? "");
+export function TasksPanel({ choices, githubRepo, git, onMessage, prStatuses, preferMcpPlug }: Props) {
+  const firstPlug = (preferMcpPlug && choices.find((c) => c.plug && c.id.startsWith("mcp:"))) || choices.find((c) => c.plug);
+  const [plugId, setPlugId] = useState(firstPlug?.id ?? choices[0]?.id ?? "");
+  // Private plugs load a moment later; switch to one if setup asked for it.
+  useEffect(() => {
+    if (preferMcpPlug && !plugId.startsWith("mcp:")) {
+      const mcp = choices.find((c) => c.plug && c.id.startsWith("mcp:"));
+      if (mcp) setPlugId(mcp.id);
+    }
+  }, [choices, preferMcpPlug, plugId]);
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [picked, setPicked] = useState<Task | null>(null);
   const [branch, setBranch] = useState("");

@@ -40,13 +40,14 @@ type Props = {
   remote?: Remote;
   /** The Tasks panel on the right. Gets a way to write to Build output. */
   tasks?: (log: (text: string) => void) => ReactNode;
+  onOpenSettings?: () => void;
   onClose: () => void;
 };
 
 const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path;
 
 /** The main window: files on the left, the editor in the middle, output below. */
-export function Workshop({ project, api, Editor, autocomplete, runner, remote, tasks, onClose }: Props) {
+export function Workshop({ project, api, Editor, autocomplete, runner, remote, tasks, onOpenSettings, onClose }: Props) {
   const [files, setFiles] = useState<OpenFile[]>([]);
   const [active, setActive] = useState<string | null>(null);
   const [output, setOutput] = useState<OutputLine[]>([{ line: "Ready. Press ▶ Run to build and launch your app.", error: false }]);
@@ -194,7 +195,12 @@ export function Workshop({ project, api, Editor, autocomplete, runner, remote, t
           <span style={{ width: 8, height: 8, borderRadius: "50%", background: RUN_LABEL[run][1] }} />
           {run === "running" ? `Running ${project.name}` : RUN_LABEL[run][0]}
         </span>
-        <button onClick={onClose} style={{ marginLeft: "auto", height: 36, padding: "0 14px", borderRadius: 8, border: "1px solid var(--border-strong)", background: "transparent", color: "var(--text)" }}>
+        {onOpenSettings && (
+          <button onClick={onOpenSettings} style={{ marginLeft: "auto", height: 36, padding: "0 14px", borderRadius: 8, border: "1px solid var(--border-strong)", background: "transparent", color: "var(--text)" }}>
+            Settings
+          </button>
+        )}
+        <button onClick={onClose} style={{ marginLeft: onOpenSettings ? 0 : "auto", height: 36, padding: "0 14px", borderRadius: 8, border: "1px solid var(--border-strong)", background: "transparent", color: "var(--text)" }}>
           Close project
         </button>
       </header>
