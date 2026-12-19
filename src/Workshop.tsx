@@ -1,8 +1,9 @@
-import { useCallback, useState, type ComponentType } from "react";
+import { useCallback, useEffect, useState, type ComponentType } from "react";
 import { StarLogo } from "./StarLogo";
 import { FileTree } from "./FileTree";
 import type { Project } from "./recentProjects";
 import type { ProjectApi } from "./projectApi";
+import type { Autocomplete, AutocompleteStatus } from "./autocomplete";
 
 export type EditorProps = {
   path: string;
@@ -17,16 +18,33 @@ type Props = {
   project: Project;
   api: ProjectApi;
   Editor: ComponentType<EditorProps>;
+  autocomplete: Autocomplete;
   onClose: () => void;
 };
 
 const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path;
 
 /** The main window: files on the left, the editor in the middle, output below. */
-export function Workshop({ project, api, Editor, onClose }: Props) {
+export function Workshop({ project, api, Editor, autocomplete, onClose }: Props) {
   const [files, setFiles] = useState<OpenFile[]>([]);
   const [active, setActive] = useState<string | null>(null);
   const [message, setMessage] = useState("Ready.");
+  const [status, setStatus] = useState<AutocompleteStatus>("starting");
+
+  useEffect(() => {
+    autocomplete.start(project.path).then(setStatus, () => setStatus("failed"));
+  }, [autocomplete, project.path]);
+
+  async function installRustAnalyzer() {
+    setStatus("installing");
+    try {
+      await autocomplete.install();
+      setStatus(await autocomplete.start(project.path));
+    } catch (e) {
+      setStatus("failed");
+      setMessage(`Couldn't install rust-analyzer: ${e}`);
+    }
+  }
 
   const openFile = useCallback(
     async (path: string) => {
@@ -116,7 +134,22 @@ export function Workshop({ project, api, Editor, onClose }: Props) {
       </div>
 
       <footer style={{ display: "flex", gap: 18, alignItems: "center", padding: "0 14px", height: 28, background: "var(--panel)", borderTop: "1px solid var(--border)", color: "var(--text-muted)", fontSize: 11.5 }}>
-        <span>{project.path}</span>
+        <span role="status">
+          {status === "starting" && "Starting autocomplete…"}
+          {status === "ready" && <><span style={{ color: "var(--green)" }}>●</span> Autocomplete ready (rust-analyzer)</>}
+          {status === "installing" && "Installing rust-analyzer… this takes a minute"}
+          {status === "failed" && <><span style={{ color: "var(--star)" }}>●</span> Autocomplete didn't start</>}
+          {status === "restart" && "Restart Hyades to turn on autocomplete for this project"}
+          {status === "missing" && (
+            <>
+              <span style={{ color: "var(--star)" }}>●</span> Autocomplete needs rust-analyzer{" "}
+              <button onClick={installRustAnalyzer} style={{ marginLeft: 6, height: 22, padding: "0 10px", borderRadius: 6, border: "none", background: "var(--gold)", color: "var(--bg)", fontSize: 11.5, fontWeight: 600 }}>
+                Install
+              </button>
+            </>
+          )}
+        </span>
+        <span style={{ marginLeft: "auto" }}>{project.path}</span>
       </footer>
     </div>
   );
