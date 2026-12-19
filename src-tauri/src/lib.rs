@@ -5,6 +5,7 @@ mod git;
 mod lsp;
 mod mcp;
 mod mcp_plugs;
+mod new_project;
 mod project_files;
 mod run;
 mod setup_mac;
@@ -26,6 +27,8 @@ pub fn run() {
             tools::check_tools,
             tools::install_rust_analyzer,
             setup_mac::install_tool,
+            new_project::create_project,
+            new_project::clone_project,
             project_files::list_dir,
             project_files::read_text_file,
             project_files::write_text_file,
