@@ -1,23 +1,37 @@
-import { StarLogo } from "./StarLogo";
+import { useMemo, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { open } from "@tauri-apps/plugin-dialog";
+import { Welcome, type ToolCheck } from "./Welcome";
+import { Workshop } from "./Workshop";
+import { CodeEditor } from "./CodeEditor";
+import { projectApi } from "./projectApi";
+import { rustAutocomplete } from "./autocomplete";
+import { addRecent, loadRecents, projectFromPath, saveRecents, type Project } from "./recentProjects";
 
-/** For now: just the Hyades name and logo, so we know the app opens. */
+const checkTools = () => invoke<ToolCheck>("check_tools");
+
+/** Shows the Welcome window until a project is open, then the workshop. */
 export default function App() {
-  return (
-    <main
-      style={{
-        height: "100%",
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 12,
-      }}
-    >
-      <StarLogo />
-      <h1 style={{ margin: 0, fontSize: 34, fontWeight: 600 }}>Hyades</h1>
-      <p style={{ margin: 0, color: "var(--text-soft)", fontSize: 14 }}>
-        A free workshop for building Tauri apps
-      </p>
-    </main>
-  );
+  const [recents, setRecents] = useState<Project[]>(() => loadRecents());
+  const [project, setProject] = useState<Project | null>(null);
+
+  function openProject(p: Project) {
+    const next = addRecent(recents, p);
+    setRecents(next);
+    saveRecents(next);
+    setProject(p);
+  }
+
+  async function openFolder() {
+    const picked = await open({ directory: true, title: "Open a Tauri project" });
+    if (typeof picked === "string") openProject(projectFromPath(picked));
+  }
+
+  const api = useMemo(() => (project ? projectApi(project.path) : null), [project]);
+
+  if (!project || !api) {
+    return <Welcome recents={recents} onOpenFolder={openFolder} onOpenRecent={openProject} checkTools={checkTools} />;
+  }
+
+  return <Workshop project={project} api={api} Editor={CodeEditor} autocomplete={rustAutocomplete} onClose={() => setProject(null)} />;
 }

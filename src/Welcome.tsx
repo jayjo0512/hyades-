@@ -1,0 +1,65 @@
+import { useEffect, useState } from "react";
+import { StarLogo } from "./StarLogo";
+import type { Project } from "./recentProjects";
+
+export type ToolCheck = { rust: boolean; node: boolean; rust_analyzer?: boolean };
+
+type Props = {
+  recents: Project[];
+  onOpenFolder: () => void;
+  onOpenRecent: (project: Project) => void;
+  checkTools: () => Promise<ToolCheck>;
+};
+
+/** What you see when Hyades opens: start something, or pick up where you left off. */
+export function Welcome({ recents, onOpenFolder, onOpenRecent, checkTools }: Props) {
+  const [tools, setTools] = useState<ToolCheck | null>(null);
+
+  useEffect(() => {
+    checkTools().then(setTools, () => setTools({ rust: false, node: false }));
+  }, [checkTools]);
+
+  const missing = tools ? [!tools.rust && "Rust", !tools.node && "Node"].filter(Boolean) : [];
+
+  return (
+    <div style={{ height: "100%", display: "flex" }}>
+      <section style={{ flex: 1, padding: "48px 44px", display: "flex", flexDirection: "column", justifyContent: "center", gap: 28, maxWidth: 560, margin: "0 auto" }}>
+        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 10, textAlign: "center" }}>
+          <StarLogo />
+          <h1 style={{ margin: 0, fontSize: 34, fontWeight: 600 }}>Hyades</h1>
+          <p style={{ margin: 0, color: "var(--text-soft)", fontSize: 14 }}>A free workshop for building Tauri apps</p>
+        </div>
+        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          <button style={primary} disabled title="Coming soon">
+            ＋ New Tauri project <span style={{ fontWeight: 400, opacity: 0.7 }}>· coming soon</span>
+          </button>
+          <button style={secondary} onClick={onOpenFolder}>Open a folder</button>
+          <button style={secondary} disabled title="Coming soon">
+            Clone from GitHub <span style={{ color: "var(--text-muted)" }}>· coming soon</span>
+          </button>
+        </div>
+      </section>
+
+      <aside aria-label="Recent projects" style={{ flex: "0 0 340px", background: "var(--panel)", borderLeft: "1px solid var(--border)", padding: "28px 20px", display: "flex", flexDirection: "column", gap: 6 }}>
+        <h2 style={{ margin: 0, padding: "0 10px 8px", color: "var(--text-muted)", fontSize: 11, fontWeight: 600, letterSpacing: "0.06em" }}>RECENT PROJECTS</h2>
+        {recents.length === 0 && <p style={{ margin: 0, padding: "0 10px", color: "var(--text-muted)" }}>Nothing yet. Open a folder to start.</p>}
+        {recents.map((p) => (
+          <button key={p.path} onClick={() => onOpenRecent(p)} style={recentRow}>
+            <span style={{ fontWeight: 600, color: "var(--text)" }}>{p.name}</span>
+            <span style={{ color: "var(--text-muted)", fontSize: 12 }}>{p.path}</span>
+          </button>
+        ))}
+        <p role="status" style={{ marginTop: "auto", padding: "12px 10px 0", borderTop: "1px solid var(--border)", color: "var(--text-soft)", fontSize: 12 }}>
+          {tools === null && "Checking for Rust and Node…"}
+          {tools && missing.length === 0 && <><span style={{ color: "var(--green)" }}>●</span> Rust and Node found</>}
+          {tools && missing.length > 0 && <><span style={{ color: "var(--star)" }}>●</span> Not found: {missing.join(" and ")}</>}
+        </p>
+      </aside>
+    </div>
+  );
+}
+
+const base: React.CSSProperties = { height: 48, borderRadius: 10, fontSize: 14, textAlign: "left", padding: "0 18px" };
+const primary: React.CSSProperties = { ...base, border: "none", background: "var(--gold)", color: "var(--bg)", fontWeight: 600 };
+const secondary: React.CSSProperties = { ...base, border: "1px solid var(--border-strong)", background: "var(--raised)", color: "var(--text)" };
+const recentRow: React.CSSProperties = { display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 2, padding: 10, borderRadius: 8, border: "none", background: "transparent", textAlign: "left" };
