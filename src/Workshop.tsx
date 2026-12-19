@@ -42,12 +42,21 @@ type Props = {
   tasks?: (log: (text: string) => void) => ReactNode;
   onOpenSettings?: () => void;
   onClose: () => void;
+  /** "Tauri 2.x is out" check for the open project. Left out in tests. */
+  tauriCheck?: () => Promise<{ text: string; url: string } | null>;
+  /** Opens a web page (the upgrade notes). */
+  openUrl?: (url: string) => void;
 };
 
 const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path;
 
 /** The main window: files on the left, the editor in the middle, output below. */
-export function Workshop({ project, api, Editor, autocomplete, runner, remote, tasks, onOpenSettings, onClose }: Props) {
+export function Workshop({ project, api, Editor, autocomplete, runner, remote, tasks, onOpenSettings, onClose, tauriCheck, openUrl }: Props) {
+  const [tauriNote, setTauriNote] = useState<{ text: string; url: string } | null>(null);
+  useEffect(() => {
+    setTauriNote(null);
+    tauriCheck?.().then(setTauriNote, () => {});
+  }, [tauriCheck]);
   const [files, setFiles] = useState<OpenFile[]>([]);
   const [active, setActive] = useState<string | null>(null);
   const [output, setOutput] = useState<OutputLine[]>([{ line: "Ready. Press ▶ Run to build and launch your app.", error: false }]);
@@ -224,6 +233,21 @@ export function Workshop({ project, api, Editor, autocomplete, runner, remote, t
               </div>
             ))}
           </div>
+
+          {tauriNote && (
+            <div role="note" aria-label="Tauri update" style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 14px", background: "var(--raised)", borderBottom: "1px solid var(--border)", fontSize: 12.5 }}>
+              <span style={{ color: "var(--gold)" }}>★</span>
+              <span style={{ color: "var(--text-soft)" }}>{tauriNote.text}</span>
+              {openUrl && (
+                <button onClick={() => openUrl(tauriNote.url)} style={{ border: "none", background: "transparent", color: "var(--blue)", padding: 0, fontSize: 12.5, textDecoration: "underline" }}>
+                  See what's new
+                </button>
+              )}
+              <button onClick={() => setTauriNote(null)} aria-label="Hide Tauri update note" style={{ marginLeft: "auto", border: "none", background: "transparent", color: "var(--text-muted)" }}>
+                ×
+              </button>
+            </div>
+          )}
 
           <div style={{ flex: 1, minHeight: 0 }}>
             {current ? (

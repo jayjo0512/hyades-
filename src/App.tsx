@@ -5,6 +5,8 @@ import { Welcome, type ToolCheck } from "./Welcome";
 import { Workshop } from "./Workshop";
 import { CodeEditor } from "./CodeEditor";
 import { projectApi } from "./projectApi";
+import { checkTauriVersions } from "./tauriVersions";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { rustAutocomplete } from "./autocomplete";
 import { ProjectTasks } from "./ProjectTasks";
 import { projectRunner } from "./runner";
@@ -44,6 +46,7 @@ export default function App() {
 
   const api = useMemo(() => (project ? projectApi(project.path) : null), [project]);
   const runner = useMemo(() => (project ? projectRunner(project.path) : null), [project]);
+  const tauriCheck = useMemo(() => (project && api ? () => checkTauriVersions(project.path, api.readFile) : undefined), [project, api]);
 
   // Lets the MCP connector know which project to work in.
   useEffect(() => shareOpenProject(project?.path ?? null), [project]);
@@ -77,6 +80,8 @@ export default function App() {
         tasks={settings.tracker === "none" ? undefined : (log) => <ProjectTasks root={project.path} onMessage={log} preferMcpPlug={settings.tracker === "plug"} />}
         onOpenSettings={() => setShowSettings(true)}
         onClose={() => setProject(null)}
+        tauriCheck={tauriCheck}
+        openUrl={(url) => void openUrl(url)}
       />
       {settingsDialog}
     </>
