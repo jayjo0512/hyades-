@@ -14,12 +14,21 @@ import { appRemote, shareOpenProject } from "./remote";
 import { FirstRun } from "./setup/FirstRun";
 import { Splash } from "./Splash";
 import type { ToolName } from "./SetupTools";
+import type { StartSteps } from "./StartProject";
 import { SettingsView } from "./setup/SettingsView";
 import { loadSettings, saveSettings, type Settings } from "./setup/settings";
 import { addRecent, loadRecents, projectFromPath, saveRecents, type Project } from "./recentProjects";
 
 const checkTools = () => invoke<ToolCheck>("check_tools");
 const installTool = (tool: ToolName) => invoke<void>("install_tool", { tool });
+const startSteps: StartSteps = {
+  pickFolder: async () => {
+    const picked = await open({ directory: true, title: "Where should it go?" });
+    return typeof picked === "string" ? picked : null;
+  },
+  create: (parent, name) => invoke<string>("create_project", { parent, name }),
+  clone: (parent, repo) => invoke<string>("clone_project", { parent, repo }),
+};
 
 /** Shows the Welcome window until a project is open, then the workshop. */
 export default function App() {
@@ -64,7 +73,7 @@ export default function App() {
   if (!project || !api || !runner) {
     return (
       <>
-        <Welcome recents={recents} onOpenFolder={openFolder} onOpenRecent={openProject} checkTools={checkTools} installTool={installTool} onOpenSettings={() => setShowSettings(true)} />
+        <Welcome recents={recents} onOpenFolder={openFolder} onOpenRecent={openProject} checkTools={checkTools} installTool={installTool} onOpenSettings={() => setShowSettings(true)} start={startSteps} onOpenPath={(path) => openProject(projectFromPath(path))} />
         {settingsDialog}
       </>
     );
