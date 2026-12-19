@@ -171,4 +171,14 @@ describe("Workshop", () => {
     expect(await screen.findByText("cursor at line 12, column 5")).toBeTruthy();
     expect(screen.getByRole("tab", { name: "lib.rs" })).toBeTruthy();
   });
+  it("shows a note when the project's Tauri is out of date, with a link to what's new", async () => {
+    const openUrl = vi.fn();
+    const check = () => Promise.resolve({ text: "Tauri 2.13 is out (this project uses tauri crate 2.8). Want to update?", url: "https://github.com/tauri-apps/tauri/releases" });
+    render(<Workshop project={project} api={fakeApi()} Editor={FakeEditor} autocomplete={ready} runner={fakeRunner()} onClose={vi.fn()} tauriCheck={check} openUrl={openUrl} />);
+    expect(await screen.findByText(/Tauri 2.13 is out/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "See what's new" }));
+    expect(openUrl).toHaveBeenCalledWith("https://github.com/tauri-apps/tauri/releases");
+    fireEvent.click(screen.getByRole("button", { name: "Hide Tauri update note" }));
+    expect(screen.queryByText(/Tauri 2.13 is out/)).toBeNull();
+  });
 });
