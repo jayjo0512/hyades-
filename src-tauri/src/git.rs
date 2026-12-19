@@ -118,6 +118,30 @@ pub fn git_commit_all(root: String, message: String) -> Result<bool, String> {
     git(&root, &["commit", "--quiet", "-m", message]).map(|_| true)
 }
 
+/// The changes in one file since the last commit, as a unified diff.
+/// New files show every line as added.
+#[tauri::command]
+pub fn git_file_diff(root: String, path: String) -> Result<String, String> {
+    // Same rule as the editor: only files inside the project.
+    let full = crate::project_files::inside_project(&root, &path)?;
+    let rel = full
+        .strip_prefix(std::fs::canonicalize(&root).map_err(|e| e.to_string())?)
+        .map_err(|_| "That file is outside the project")?
+        .to_string_lossy()
+        .into_owned();
+    let tracked = git(&root, &["ls-files", "--error-unmatch", "--", &rel]).is_ok();
+    if tracked {
+        return git(&root, &["diff", "HEAD", "--", &rel]);
+    }
+    // `git diff --no-index` exits with 1 when the files differ, which is the normal case here.
+    let out = crate::tools::dev_command("git")
+        .current_dir(&root)
+        .args(["diff", "--no-index", "--", "/dev/null", &rel])
+        .output()
+        .map_err(|e| format!("Couldn't run git: {e}"))?;
+    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
 /// "Send for review": push the branch. The app then opens GitHub's
 /// pull request page for it in the browser.
 #[tauri::command]
@@ -189,6 +213,31 @@ mod tests {
         assert!(git_commit_all(root.clone(), "Add notes; \"quoted\" $(not run)".into()).unwrap());
         assert!(git_changed_files(root.clone()).unwrap().is_empty());
         assert_eq!(git(&root, &["log", "-1", "--format=%s"]).unwrap(), "Add notes; \"quoted\" $(not run)");
+    }
+
+    #[test]
+    fn shows_added_and_removed_lines_in_a_changed_file() {
+        let dir = repo();
+        let root = dir.path().to_str().unwrap().to_string();
+        std::fs::write(dir.path().join("a.txt"), "one\ntwo\n").unwrap();
+        git_commit_all(root.clone(), "Add a".into()).unwrap();
+        std::fs::write(dir.path().join("a.txt"), "one\nthree\n").unwrap();
+        let diff = git_file_diff(root, "a.txt".into()).unwrap();
+        assert!(diff.lines().any(|l| l == "-two") && diff.lines().any(|l| l == "+three"));
+    }
+
+    #[test]
+    fn shows_every_line_of_a_new_file_as_added() {
+        let dir = repo();
+        let root = dir.path().to_str().unwrap().to_string();
+        std::fs::write(dir.path().join("new.rs"), "fn main() {}\n").unwrap();
+        assert!(git_file_diff(root, "new.rs".into()).unwrap().contains("+fn main() {}"));
+    }
+
+    #[test]
+    fn wont_diff_files_outside_the_project() {
+        let dir = repo();
+        assert!(git_file_diff(dir.path().to_str().unwrap().into(), "../../etc/passwd".into()).is_err());
     }
 
     #[test]
