@@ -98,4 +98,16 @@ describe("TasksPanel", () => {
     expect(await screen.findByRole("dialog", { name: "Review changes" })).toBeTruthy();
     expect(await screen.findByText("big window")).toBeTruthy();
   });
+
+  it("shows each task's pull request tests on its card", async () => {
+    const prStatuses = () => Promise.resolve({ "12-window-opens-too-small": { number: 7, url: "u", state: "open" as const, tests: "failing" as const } });
+    render(<TasksPanel choices={[issues]} githubRepo="o/r" git={fakeGit()} onMessage={vi.fn()} prStatuses={prStatuses} />);
+    expect(await screen.findByText("PR #7 · ✗ tests failing")).toBeTruthy();
+  });
+
+  it("flips a task's card to Done once its pull request is merged", async () => {
+    const prStatuses = () => Promise.resolve({ "12-window-opens-too-small": { number: 7, url: "u", state: "merged" as const, tests: "none" as const } });
+    render(<TasksPanel choices={[issues]} githubRepo="o/r" git={fakeGit()} onMessage={vi.fn()} prStatuses={prStatuses} />);
+    expect(await screen.findByText("✓ Done · merged")).toBeTruthy();
+  });
 });

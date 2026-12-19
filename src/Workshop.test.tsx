@@ -7,9 +7,10 @@ import type { OutputLine, Runner } from "./runner";
 import type { Remote } from "./remote";
 
 // A stand-in for Monaco: a plain text box with a Save button.
-function FakeEditor({ value, onChange, onSave }: EditorProps) {
+function FakeEditor({ value, onChange, onSave, goTo }: EditorProps) {
   return (
     <div>
+      {goTo && <span>cursor at line {goTo.line}, column {goTo.column}</span>}
       <textarea aria-label="code" value={value} onChange={(e) => onChange(e.target.value)} />
       <button onClick={onSave}>Save</button>
     </div>
@@ -156,5 +157,18 @@ describe("Workshop", () => {
     render(<Workshop project={project} api={fakeApi()} Editor={FakeEditor} autocomplete={ready} runner={fakeRunner()} remote={remote} onClose={vi.fn()} />);
     await act(async () => started("dev"));
     expect(await screen.findByText("Running demo")).toBeTruthy();
+  });
+
+  it("opens the file and line when you click an error", async () => {
+    const runner = fakeRunner();
+    const api = fakeApi();
+    api.readFile = (path: string) => (path === "/p/src-tauri/src/lib.rs" ? Promise.resolve("fn main() {}") : Promise.reject("missing"));
+    render(<Workshop project={project} api={api} Editor={FakeEditor} autocomplete={ready} runner={runner} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Run" }));
+    act(() => runner.print("error[E0425]: cannot find value `x` in this scope", true));
+    act(() => runner.print("  --> src/lib.rs:12:5", true));
+    fireEvent.click(await screen.findByRole("button", { name: "--> src/lib.rs:12:5" }));
+    expect(await screen.findByText("cursor at line 12, column 5")).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "lib.rs" })).toBeTruthy();
   });
 });

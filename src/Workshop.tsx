@@ -6,12 +6,15 @@ import type { ProjectApi } from "./projectApi";
 import type { Autocomplete, AutocompleteStatus } from "./autocomplete";
 import type { OutputLine, Runner } from "./runner";
 import type { Remote } from "./remote";
+import { candidatePaths, findLocation } from "./errorLinks";
 
 export type EditorProps = {
   path: string;
   value: string;
   onChange: (value: string) => void;
   onSave: () => void;
+  /** Jump here (e.g. from a clicked error). `key` changes on every jump. */
+  goTo?: { line: number; column: number; key: number };
 };
 
 type OpenFile = { path: string; text: string; saved: string };
@@ -48,6 +51,7 @@ export function Workshop({ project, api, Editor, autocomplete, runner, remote, t
   const [active, setActive] = useState<string | null>(null);
   const [output, setOutput] = useState<OutputLine[]>([{ line: "Ready. Press ▶ Run to build and launch your app.", error: false }]);
   const [run, setRun] = useState<RunState>("idle");
+  const [jump, setJump] = useState<{ path: string; line: number; column: number; key: number } | null>(null);
   const logRef = useRef<HTMLDivElement>(null);
 
   // Build output keeps the newest 500 lines.
@@ -132,6 +136,21 @@ export function Workshop({ project, api, Editor, autocomplete, runner, remote, t
     return () => offs.forEach((off) => off());
   }, [remote, api, openFile, setMessage]);
 
+  /** Click an error in Build output → open that file at that line. */
+  async function openError(text: string) {
+    const loc = findLocation(text);
+    if (!loc) return;
+    for (const path of candidatePaths(project.path, loc.path)) {
+      const ok = await api.readFile(path).then(() => true, () => false);
+      if (ok) {
+        await openFile(path);
+        setJump({ path, line: loc.line, column: loc.column, key: Date.now() });
+        return;
+      }
+    }
+    setMessage(`Couldn't find ${loc.path} in this project`);
+  }
+
   const current = files.find((f) => f.path === active) ?? null;
   const busy = run === "running" || run === "building";
 
@@ -202,7 +221,7 @@ export function Workshop({ project, api, Editor, autocomplete, runner, remote, t
 
           <div style={{ flex: 1, minHeight: 0 }}>
             {current ? (
-              <Editor path={current.path} value={current.text} onChange={edit} onSave={save} />
+              <Editor path={current.path} value={current.text} onChange={edit} onSave={save} goTo={jump?.path === current.path ? jump : undefined} />
             ) : (
               <p style={{ margin: 0, height: "100%", display: "grid", placeItems: "center", color: "var(--text-muted)" }}>Pick a file on the left to start.</p>
             )}
@@ -211,9 +230,15 @@ export function Workshop({ project, api, Editor, autocomplete, runner, remote, t
           <section aria-label="Build output" style={{ height: 200, borderTop: "1px solid var(--border)", background: "var(--panel)", display: "flex", flexDirection: "column" }}>
             <div style={{ padding: "8px 14px", borderBottom: "1px solid var(--border)", fontSize: 12, fontWeight: 500 }}>Build output</div>
             <div ref={logRef} role="log" style={{ flex: 1, padding: "10px 16px", fontFamily: "var(--font-code)", fontSize: 12, lineHeight: "19px", overflow: "auto" }}>
-              {output.map((o, i) => (
-                <div key={i} style={{ whiteSpace: "pre-wrap", color: o.error ? "var(--star)" : "var(--text-soft)" }}>{o.line}</div>
-              ))}
+              {output.map((o, i) =>
+                findLocation(o.line) ? (
+                  <button key={i} onClick={() => openError(o.line)} title="Open this spot in the editor" style={{ display: "block", width: "100%", textAlign: "left", border: "none", background: "transparent", padding: 0, font: "inherit", whiteSpace: "pre-wrap", color: "var(--blue)", textDecoration: "underline", textUnderlineOffset: 3 }}>
+                    {o.line}
+                  </button>
+                ) : (
+                  <div key={i} style={{ whiteSpace: "pre-wrap", color: o.error ? "var(--star)" : "var(--text-soft)" }}>{o.line}</div>
+                ),
+              )}
             </div>
           </section>
         </main>
