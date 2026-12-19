@@ -47,6 +47,16 @@ pub struct ToolCheck {
     pub rust: bool,
     pub node: bool,
     pub rust_analyzer: bool,
+    /// Apple's Command Line Tools (the compiler and linker Rust needs on a Mac).
+    pub xcode: bool,
+}
+
+/// True when Apple's Command Line Tools are installed. Not a thing off the Mac.
+pub fn xcode_tools_found() -> bool {
+    if !cfg!(target_os = "macos") {
+        return true;
+    }
+    Command::new("xcode-select").arg("-p").output().map(|o| o.status.success()).unwrap_or(false)
 }
 
 /// Shown on the Welcome window and the status bar.
@@ -56,6 +66,7 @@ pub fn check_tools() -> ToolCheck {
         rust: tool_found("cargo"),
         node: tool_found("node"),
         rust_analyzer: tool_found("rust-analyzer"),
+        xcode: xcode_tools_found(),
     }
 }
 

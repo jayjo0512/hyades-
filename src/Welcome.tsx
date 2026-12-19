@@ -1,26 +1,29 @@
 import { useEffect, useState } from "react";
 import { StarLogo } from "./StarLogo";
 import type { Project } from "./recentProjects";
+import { SetupTools, type ToolName } from "./SetupTools";
 
-export type ToolCheck = { rust: boolean; node: boolean; rust_analyzer?: boolean };
+export type ToolCheck = { rust: boolean; node: boolean; rust_analyzer?: boolean; xcode?: boolean };
 
 type Props = {
   recents: Project[];
   onOpenFolder: () => void;
   onOpenRecent: (project: Project) => void;
   checkTools: () => Promise<ToolCheck>;
+  /** Installs a missing tool. Without it, missing tools are only named. */
+  installTool?: (tool: ToolName) => Promise<void>;
   onOpenSettings?: () => void;
 };
 
 /** What you see when Hyades opens: start something, or pick up where you left off. */
-export function Welcome({ recents, onOpenFolder, onOpenRecent, checkTools, onOpenSettings }: Props) {
+export function Welcome({ recents, onOpenFolder, onOpenRecent, checkTools, installTool, onOpenSettings }: Props) {
   const [tools, setTools] = useState<ToolCheck | null>(null);
 
   useEffect(() => {
     checkTools().then(setTools, () => setTools({ rust: false, node: false }));
   }, [checkTools]);
 
-  const missing = tools ? [!tools.rust && "Rust", !tools.node && "Node"].filter(Boolean) : [];
+  const missing = tools ? [tools.xcode === false && "Apple's developer tools", !tools.rust && "Rust", !tools.node && "Node"].filter(Boolean) : [];
 
   return (
     <div style={{ height: "100%", display: "flex" }}>
@@ -55,11 +58,12 @@ export function Welcome({ recents, onOpenFolder, onOpenRecent, checkTools, onOpe
             <span style={{ color: "var(--text-muted)", fontSize: 12 }}>{p.path}</span>
           </button>
         ))}
-        <p role="status" style={{ marginTop: "auto", padding: "12px 10px 0", borderTop: "1px solid var(--border)", color: "var(--text-soft)", fontSize: 12 }}>
+        <div role="status" style={{ marginTop: "auto", padding: "12px 10px 0", borderTop: "1px solid var(--border)", color: "var(--text-soft)", fontSize: 12 }}>
           {tools === null && "Checking for Rust and Node…"}
           {tools && missing.length === 0 && <><span style={{ color: "var(--green)" }}>●</span> Rust and Node found</>}
-          {tools && missing.length > 0 && <><span style={{ color: "var(--star)" }}>●</span> Not found: {missing.join(" and ")}</>}
-        </p>
+          {tools && missing.length > 0 && !installTool && <><span style={{ color: "var(--star)" }}>●</span> Not found: {missing.join(" and ")}</>}
+          {tools && missing.length > 0 && installTool && <SetupTools tools={tools} checkTools={checkTools} installTool={installTool} onDone={setTools} />}
+        </div>
       </aside>
     </div>
   );
