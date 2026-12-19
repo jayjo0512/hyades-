@@ -1,0 +1,41 @@
+/* Hyades look: night-sky navy with star gold. Every color lives here. */
+:root {
+  --bg: #0b1020;
+  --panel: #0e1428;
+  --raised: #151d38;
+  --selected: #1a2446;
+  --border: #1e2847;
+  --border-strong: #2a3660;
+  --text: #e6e9f2;
+  --text-soft: #c9cfe0;
+  --text-muted: #8b93ad;
+  --gold: #f2b544;
+  --star: #f78c6c;
+  --blue: #7aa2f7;
+  --green: #28c840;
+
+  --font-ui: -apple-system, BlinkMacSystemFont, "Inter", system-ui, sans-serif;
+  --font-code: "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: 13px;
+}
+
+button {
+  font: inherit;
+  cursor: pointer;
+}
