@@ -10,6 +10,7 @@ import { ProjectTasks } from "./ProjectTasks";
 import { projectRunner } from "./runner";
 import { appRemote, shareOpenProject } from "./remote";
 import { FirstRun } from "./setup/FirstRun";
+import { Splash } from "./Splash";
 import { SettingsView } from "./setup/SettingsView";
 import { loadSettings, saveSettings, type Settings } from "./setup/settings";
 import { addRecent, loadRecents, projectFromPath, saveRecents, type Project } from "./recentProjects";
@@ -22,6 +23,7 @@ export default function App() {
   const [project, setProject] = useState<Project | null>(null);
   const [settings, setSettings] = useState<Settings | null>(() => loadSettings());
   const [showSettings, setShowSettings] = useState(false);
+  const [opening, setOpening] = useState(true);
 
   function changeSettings(s: Settings) {
     setSettings(s);
@@ -45,6 +47,9 @@ export default function App() {
 
   // Lets the MCP connector know which project to work in.
   useEffect(() => shareOpenProject(project?.path ?? null), [project]);
+
+  // The opening animation plays each time Hyades starts.
+  if (opening) return <Splash onDone={() => setOpening(false)} />;
 
   // First launch: the FSE-lite setup questions.
   if (!settings) return <FirstRun onDone={changeSettings} />;
