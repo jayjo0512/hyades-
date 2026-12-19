@@ -5,6 +5,7 @@ import { Welcome, type ToolCheck } from "./Welcome";
 import { Workshop } from "./Workshop";
 import { CodeEditor } from "./CodeEditor";
 import { projectApi } from "./projectApi";
+import type { ToolName } from "./SetupTools";
 import { rustAutocomplete } from "./autocomplete";
 import { ProjectTasks } from "./ProjectTasks";
 import { projectRunner } from "./runner";
@@ -16,6 +17,7 @@ import { loadSettings, saveSettings, type Settings } from "./setup/settings";
 import { addRecent, loadRecents, projectFromPath, saveRecents, type Project } from "./recentProjects";
 
 const checkTools = () => invoke<ToolCheck>("check_tools");
+const installTool = (tool: ToolName) => invoke<void>("install_tool", { tool });
 
 /** Shows the Welcome window until a project is open, then the workshop. */
 export default function App() {
@@ -59,7 +61,7 @@ export default function App() {
   if (!project || !api || !runner) {
     return (
       <>
-        <Welcome recents={recents} onOpenFolder={openFolder} onOpenRecent={openProject} checkTools={checkTools} onOpenSettings={() => setShowSettings(true)} />
+        <Welcome recents={recents} onOpenFolder={openFolder} onOpenRecent={openProject} checkTools={checkTools} installTool={installTool} onOpenSettings={() => setShowSettings(true)} />
         {settingsDialog}
       </>
     );

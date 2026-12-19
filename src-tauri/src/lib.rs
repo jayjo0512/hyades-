@@ -7,6 +7,7 @@ mod mcp;
 mod mcp_plugs;
 mod project_files;
 mod run;
+mod setup_mac;
 mod tools;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -24,6 +25,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             tools::check_tools,
             tools::install_rust_analyzer,
+            setup_mac::install_tool,
             project_files::list_dir,
             project_files::read_text_file,
             project_files::write_text_file,
