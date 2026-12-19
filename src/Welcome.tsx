@@ -28,7 +28,7 @@ export function Welcome({ recents, onOpenFolder, onOpenRecent, checkTools, onOpe
         <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 10, textAlign: "center" }}>
           <StarLogo />
           <h1 style={{ margin: 0, fontSize: 34, fontWeight: 600 }}>Hyades</h1>
-          <p style={{ margin: 0, color: "var(--text-soft)", fontSize: 14 }}>A free workshop for building Tauri apps</p>
+          <p style={{ margin: 0, color: "var(--text-soft)", fontSize: 14 }}>A workshop for building Tauri apps</p>
         </div>
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           <button style={primary} disabled title="Coming soon">

@@ -82,7 +82,7 @@ export function Splash({ onDone }: { onDone: () => void }) {
           ))}
         </svg>
         <h1 className="hy-title" style={{ margin: 0, fontSize: 40, fontWeight: 600, letterSpacing: "0.01em" }}>Hyades</h1>
-        <p className="hy-tag" style={{ margin: 0, color: "var(--text-soft)", fontSize: 15 }}>A free workshop for building Tauri apps</p>
+        <p className="hy-tag" style={{ margin: 0, color: "var(--text-soft)", fontSize: 15 }}>A workshop for building Tauri apps</p>
       </div>
     </div>
   );
