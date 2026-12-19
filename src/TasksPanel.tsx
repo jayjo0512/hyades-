@@ -2,12 +2,24 @@ import { useEffect, useState } from "react";
 import { branchForTask, type PlugChoice, type Task } from "./plugs/types";
 
 /** The git steps the panel needs. Swappable in tests. */
+export type ChangedFile = { path: string; status: "added" | "modified" | "deleted" | "renamed" };
+
 export type GitSteps = {
   currentBranch: () => Promise<string>;
   startBranch: (name: string) => Promise<void>;
+  changedFiles: () => Promise<ChangedFile[]>;
+  /** Commits everything with this message. False if there was nothing to commit. */
+  commitAll: (message: string) => Promise<boolean>;
   pushBranch: (name: string) => Promise<void>;
   openUrl: (url: string) => Promise<void>;
 };
+
+/** GitHub's "new pull request" page, filled in with the title and a link to the task. */
+export function pullRequestUrl(repo: string, branch: string, title: string, task: { id: string } | null, isGitHubIssue: boolean): string {
+  const params = new URLSearchParams({ expand: "1", title });
+  if (task) params.set("body", isGitHubIssue ? `Closes #${task.id}` : `Task: ${task.id}`);
+  return `https://github.com/${repo}/compare/${encodeURIComponent(branch)}?${params.toString()}`;
+}
 
 type Props = {
   choices: PlugChoice[];
@@ -25,6 +37,8 @@ export function TasksPanel({ choices, githubRepo, git, onMessage }: Props) {
   const [picked, setPicked] = useState<Task | null>(null);
   const [branch, setBranch] = useState("");
   const [busy, setBusy] = useState(false);
+  const [review, setReview] = useState<{ message: string; changed: ChangedFile[] } | null>(null);
+  const [working, setWorking] = useState<Task | null>(null);
 
   const choice = choices.find((c) => c.id === plugId);
 
@@ -52,6 +66,7 @@ export function TasksPanel({ choices, githubRepo, git, onMessage }: Props) {
     try {
       await git.startBranch(name);
       setBranch(name);
+      setWorking(picked);
       onMessage(`Started work on #${picked.id} on branch ${name}`);
     } catch (e) {
       onMessage(`Couldn't start work: ${e}`);
@@ -60,12 +75,31 @@ export function TasksPanel({ choices, githubRepo, git, onMessage }: Props) {
     }
   }
 
+  /** Step 1: show the "What did you change?" box with the changed files. */
+  async function openReview() {
+    try {
+      const changed = await git.changedFiles();
+      const task = working ?? picked;
+      setReview({ message: task ? `#${task.id} ${task.title}` : "", changed });
+    } catch (e) {
+      onMessage(`Couldn't check for changes: ${e}`);
+    }
+  }
+
+  /** Step 2: commit, push, open the pull request page. One click. */
   async function sendForReview() {
+    if (!review) return;
     setBusy(true);
     try {
+      const committed = await git.commitAll(review.message);
+      onMessage(committed ? `Committed: ${review.message}` : "Nothing new to commit. Sending what's already committed.");
       await git.pushBranch(branch);
       onMessage(`Pushed ${branch}. Opening the pull request page on GitHub…`);
-      if (githubRepo) await git.openUrl(`https://github.com/${githubRepo}/compare/${branch}?expand=1`);
+      if (githubRepo) {
+        const task = working ?? picked;
+        await git.openUrl(pullRequestUrl(githubRepo, branch, review.message.split("\n")[0], task, choice?.id === "github"));
+      }
+      setReview(null);
     } catch (e) {
       onMessage(`Couldn't send for review: ${e}`);
     } finally {
@@ -108,9 +142,27 @@ export function TasksPanel({ choices, githubRepo, git, onMessage }: Props) {
       <button onClick={startWork} disabled={!picked || busy} style={{ height: 44, borderRadius: 8, border: "none", background: "var(--gold)", color: "var(--bg)", fontWeight: 600, opacity: !picked || busy ? 0.55 : 1 }}>
         {picked ? `Start work on #${picked.id}` : "Pick a task to start"}
       </button>
-      <button onClick={sendForReview} disabled={onMain || busy} title={onMain ? "Start work on a task first" : undefined} style={{ height: 44, borderRadius: 8, border: "1px solid var(--border-strong)", background: "transparent", color: "var(--text)", opacity: onMain || busy ? 0.55 : 1 }}>
-        Send for review
-      </button>
+      {review ? (
+        <div role="group" aria-label="Send for review" style={{ display: "flex", flexDirection: "column", gap: 8, padding: 12, borderRadius: 10, background: "var(--raised)", border: "1px solid var(--border-strong)" }}>
+          <label style={{ display: "flex", flexDirection: "column", gap: 6, fontWeight: 600 }}>
+            What did you change?
+            <textarea value={review.message} onChange={(e) => setReview({ ...review, message: e.target.value })} rows={3} style={{ resize: "vertical", borderRadius: 8, border: "1px solid var(--border-strong)", background: "var(--bg)", color: "var(--text)", padding: 8, font: "inherit", fontWeight: 400 }} />
+          </label>
+          <span style={{ color: "var(--text-muted)", fontSize: 12 }}>
+            {review.changed.length === 0 ? "No new changes. Everything is already committed." : `${review.changed.length} changed file${review.changed.length === 1 ? "" : "s"}`}
+          </span>
+          <button onClick={sendForReview} disabled={busy || !review.message.trim()} style={{ height: 40, borderRadius: 8, border: "none", background: "var(--blue)", color: "var(--bg)", fontWeight: 600, opacity: busy || !review.message.trim() ? 0.55 : 1 }}>
+            {busy ? "Sending…" : "Commit, push & open PR"}
+          </button>
+          <button onClick={() => setReview(null)} disabled={busy} style={{ height: 32, border: "none", background: "transparent", color: "var(--text-muted)" }}>
+            Cancel
+          </button>
+        </div>
+      ) : (
+        <button onClick={openReview} disabled={onMain || busy} title={onMain ? "Start work on a task first" : undefined} style={{ height: 44, borderRadius: 8, border: "1px solid var(--border-strong)", background: "transparent", color: "var(--text)", opacity: onMain || busy ? 0.55 : 1 }}>
+          Send for review
+        </button>
+      )}
       <p style={{ margin: 0, color: "var(--text-muted)", fontSize: 11.5 }}>⎇ {branch || "no git branch"}</p>
     </aside>
   );

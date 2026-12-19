@@ -24,6 +24,8 @@ export function ProjectTasks({ root, onMessage }: { root: string; onMessage: (te
     () => ({
       currentBranch: () => invoke("git_current_branch", { root }),
       startBranch: (name) => invoke("git_start_branch", { root, name }),
+      changedFiles: () => invoke("git_changed_files", { root }),
+      commitAll: (message) => invoke("git_commit_all", { root, message }),
       pushBranch: (name) => invoke("git_push_branch", { root, name }),
       openUrl: (url) => openUrl(url),
     }),

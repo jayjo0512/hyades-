@@ -31,6 +31,8 @@ pub fn run() {
             git::git_current_branch,
             git::git_start_branch,
             git::git_push_branch,
+            git::git_changed_files,
+            git::git_commit_all,
             control::set_open_project,
             mcp_plugs::list_mcp_plugs,
             mcp_plugs::mcp_plug_tasks,
