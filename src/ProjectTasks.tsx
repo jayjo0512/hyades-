@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { ask } from "@tauri-apps/plugin-dialog";
 import { TasksPanel, type GitSteps } from "./TasksPanel";
 import { githubIssuesPlug } from "./plugs/githubIssues";
 import { mcpPlug } from "./plugs/mcpPlug";
@@ -30,6 +31,8 @@ export function ProjectTasks({ root, onMessage, preferMcpPlug }: { root: string;
       fileDiff: (path) => invoke("git_file_diff", { root, path }),
       pushBranch: (name) => invoke("git_push_branch", { root, name }),
       openUrl: (url) => openUrl(url),
+      secretSuspects: () => invoke("git_secret_suspects", { root }),
+      confirm: (text) => ask(text, { title: "Hold on", kind: "warning", okLabel: "Commit anyway", cancelLabel: "Don't commit" }),
     }),
     [root],
   );

@@ -11,7 +11,8 @@ fn git(root: &str, args: &[&str]) -> Result<String, String> {
         .output()
         .map_err(|e| format!("Couldn't run git: {e}"))?;
     if out.status.success() {
-        Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
+        // Only trim the end: `git status` lines start with a meaningful space.
+        Ok(String::from_utf8_lossy(&out.stdout).trim_end().to_string())
     } else {
         Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
     }
@@ -116,6 +117,50 @@ pub fn git_commit_all(root: String, message: String) -> Result<bool, String> {
     git(&root, &["add", "--all"])?;
     // The message is passed as one argument, never through a shell.
     git(&root, &["commit", "--quiet", "-m", message]).map(|_| true)
+}
+
+/// Does this file name look like it holds a secret (keys, passwords, tokens)?
+pub fn looks_like_secret_name(path: &str) -> bool {
+    let name = path.rsplit('/').next().unwrap_or(path).to_ascii_lowercase();
+    let examples = [".example", ".sample", ".template", ".dist"];
+    if name == ".env" || (name.starts_with(".env.") && !examples.iter().any(|e| name.ends_with(e))) {
+        return true;
+    }
+    let exact = ["id_rsa", "id_dsa", "id_ecdsa", "id_ed25519", "credentials.json", "service-account.json", ".npmrc", ".netrc", ".pypirc"];
+    let endings = [".pem", ".key", ".p12", ".pfx", ".keystore", ".jks", ".p8"];
+    exact.contains(&name.as_str()) || endings.iter().any(|e| name.ends_with(e))
+}
+
+/// Does this text contain something shaped like a private key or an API token?
+pub fn looks_like_secret_text(text: &str) -> bool {
+    if text.contains("PRIVATE KEY-----") {
+        return true;
+    }
+    // Well-known token shapes: GitHub, Slack, AWS, Stripe live keys, Anthropic, OpenAI.
+    let prefixes = ["ghp_", "gho_", "ghs_", "github_pat_", "xoxb-", "xoxp-", "AKIA", "sk_live_", "sk-ant-", "sk-proj-"];
+    text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '-'))
+        .any(|word| word.len() >= 20 && prefixes.iter().any(|p| word.starts_with(p)))
+}
+
+/// Changed files that look like secrets, so you can be asked before they're committed.
+#[tauri::command]
+pub fn git_secret_suspects(root: String) -> Result<Vec<String>, String> {
+    let status = git(&root, &["status", "--porcelain", "--untracked-files=all"])?;
+    Ok(parse_status(&status)
+        .into_iter()
+        .filter(|f| f.status != "deleted")
+        .filter(|f| {
+            looks_like_secret_name(&f.path)
+                || std::fs::File::open(std::path::Path::new(&root).join(&f.path))
+                    .and_then(|file| {
+                        use std::io::Read;
+                        let mut start = Vec::new();
+                        file.take(256 * 1024).read_to_end(&mut start).map(|_| start)
+                    })
+                    .is_ok_and(|bytes| looks_like_secret_text(&String::from_utf8_lossy(&bytes)))
+        })
+        .map(|f| f.path)
+        .collect())
 }
 
 /// The changes in one file since the last commit, as a unified diff.
@@ -258,5 +303,47 @@ mod tests {
         let dir = repo();
         let root = dir.path().to_str().unwrap().to_string();
         assert_eq!(git_github_repo(root).as_deref(), Some("jayjo0512/hyades-demo"));
+    }
+
+    #[test]
+    fn spots_file_names_that_usually_hold_secrets() {
+        for name in [".env", "config/.env.local", "keys/server.pem", "id_ed25519", "AuthKey_ABC.p8", ".npmrc"] {
+            assert!(looks_like_secret_name(name), "{name}");
+        }
+        for name in [".env.example", "src/lib.rs", "README.md", "env.ts"] {
+            assert!(!looks_like_secret_name(name), "{name}");
+        }
+    }
+
+    #[test]
+    fn spots_keys_and_tokens_inside_files() {
+        assert!(looks_like_secret_text("-----BEGIN OPENSSH PRIVATE KEY-----\nabc"));
+        assert!(looks_like_secret_text("const token = \"ghp_abcdefghijklmnopqrstuvwxyz0123\";"));
+        assert!(!looks_like_secret_text("const ghp = 'short'; // just code"));
+    }
+
+    #[test]
+    fn lists_changed_files_that_look_like_secrets() {
+        let dir = repo();
+        let root = dir.path().to_str().unwrap().to_string();
+        std::fs::write(dir.path().join(".env"), "API_KEY=1").unwrap();
+        std::fs::write(dir.path().join("config.ts"), "export const key = 'sk-ant-abcdefghijklmnopqrstuvwxyz';").unwrap();
+        std::fs::write(dir.path().join("main.rs"), "fn main() {}").unwrap();
+        let mut found = git_secret_suspects(root).unwrap();
+        found.sort();
+        assert_eq!(found, [".env", "config.ts"]);
+    }
+
+    #[test]
+    fn keeps_the_first_changed_files_name_whole() {
+        let dir = repo();
+        let root = dir.path().to_str().unwrap().to_string();
+        std::fs::write(dir.path().join("lib.rs"), "one").unwrap();
+        git(&root, &["add", "lib.rs"]).unwrap();
+        git(&root, &["commit", "-q", "-m", "add lib"]).unwrap();
+        std::fs::write(dir.path().join("lib.rs"), "two").unwrap();
+        let changed = git_changed_files(root).unwrap();
+        assert_eq!(changed[0].path, "lib.rs");
+        assert_eq!(changed[0].status, "modified");
     }
 }

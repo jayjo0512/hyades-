@@ -17,6 +17,12 @@ use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, Manager};
 
 const KEEP_LINES: usize = 500;
+/// Biggest request body we accept. A whole saved file fits easily.
+const MAX_BODY: usize = 8 * 1024 * 1024;
+/// Biggest header block we accept. Real requests use a few hundred bytes.
+const MAX_HEADERS: u64 = 16 * 1024;
+/// A connection that goes quiet this long is dropped.
+const IDLE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 
 /// What the control line needs to know about the window.
 #[derive(Default)]
@@ -144,28 +150,32 @@ fn handle(app: &AppHandle, call: &Call) -> Result<String, String> {
 }
 
 /// Reads one small HTTP request: (token header, body).
+/// Gives up on oversized headers or bodies instead of reading forever.
 pub fn read_request(stream: &mut impl Read) -> Option<(Option<String>, String)> {
     let mut reader = BufReader::new(stream);
     let mut token = None;
     let mut length = 0usize;
-    loop {
-        let mut line = String::new();
-        if reader.read_line(&mut line).ok()? == 0 {
-            return None;
-        }
-        let line = line.trim_end();
-        if line.is_empty() {
-            break;
-        }
-        if let Some((name, value)) = line.split_once(':') {
-            match name.trim().to_ascii_lowercase().as_str() {
-                "x-hyades-token" => token = Some(value.trim().to_string()),
-                "content-length" => length = value.trim().parse().ok()?,
-                _ => {}
+    {
+        let mut headers = (&mut reader).take(MAX_HEADERS);
+        loop {
+            let mut line = String::new();
+            if headers.read_line(&mut line).ok()? == 0 || !line.ends_with('\n') {
+                return None; // closed early, or the headers ran past the limit
+            }
+            let line = line.trim_end();
+            if line.is_empty() {
+                break;
+            }
+            if let Some((name, value)) = line.split_once(':') {
+                match name.trim().to_ascii_lowercase().as_str() {
+                    "x-hyades-token" => token = Some(value.trim().to_string()),
+                    "content-length" => length = value.trim().parse().ok()?,
+                    _ => {}
+                }
             }
         }
     }
-    if length > 8 * 1024 * 1024 {
+    if length > MAX_BODY {
         return None; // nothing we send is anywhere near this big
     }
     let mut body = vec![0; length];
@@ -198,6 +208,9 @@ pub fn start(app: AppHandle) {
             let token = conn.token.clone();
             std::thread::spawn(move || {
                 let mut stream = stream;
+                // A slow or stuck client can't hold a thread open forever.
+                let _ = stream.set_read_timeout(Some(IDLE_TIMEOUT));
+                let _ = stream.set_write_timeout(Some(IDLE_TIMEOUT));
                 let Some((given, body)) = read_request(&mut stream) else { return };
                 if !token_matches(given.as_deref(), &token) {
                     return respond(&mut stream, "403 Forbidden", &json!({ "ok": false, "text": "Wrong token" }));
@@ -226,6 +239,24 @@ mod tests {
         let (token, body) = read_request(&mut Cursor::new(raw)).unwrap();
         assert_eq!(token.as_deref(), Some("abc"));
         assert_eq!(body, "{\"tool\":\"ping\"} x");
+    }
+
+    #[test]
+    fn refuses_a_body_bigger_than_the_limit() {
+        let raw = format!("POST /call HTTP/1.1\r\nX-Hyades-Token: abc\r\nContent-Length: {}\r\n\r\n", MAX_BODY + 1);
+        assert!(read_request(&mut Cursor::new(raw)).is_none());
+    }
+
+    #[test]
+    fn refuses_headers_that_never_end() {
+        let raw = format!("POST /call HTTP/1.1\r\nX-Junk: {}\r\n\r\n{{}}", "a".repeat(MAX_HEADERS as usize));
+        assert!(read_request(&mut Cursor::new(raw)).is_none());
+    }
+
+    #[test]
+    fn refuses_a_request_that_stops_in_the_middle() {
+        let raw = "POST /call HTTP/1.1\r\nX-Hyades-Token: abc\r\nContent-Length: 50\r\n\r\n{\"tool\"";
+        assert!(read_request(&mut Cursor::new(raw)).is_none());
     }
 
     #[test]
