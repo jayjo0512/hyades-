@@ -1,0 +1,43 @@
+name: Build the Mac app
+
+# Run it by hand: Actions tab → "Build the Mac app" → Run workflow.
+# It builds Hyades for every Mac (Apple Silicon and Intel in one app) and
+# puts the .dmg on a draft GitHub Release you can download and publish.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - name: Install (exact versions from the lockfile)
+        run: npm ci
+
+      - uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: v__VERSION__
+          releaseName: Hyades v__VERSION__
+          releaseBody: |
+            Download the .dmg below, open it, and drag Hyades into Applications.
+
+            This build isn't signed with an Apple Developer ID yet, so the first time you open it macOS will block it.
+            Go to System Settings → Privacy & Security, scroll down, and click "Open Anyway". You only do this once.
+          releaseDraft: true
+          prerelease: true
+          args: --target universal-apple-darwin
