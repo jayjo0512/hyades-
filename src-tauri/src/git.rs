@@ -1,0 +1,128 @@
+//! The git steps behind the Tasks panel: which GitHub repo this is,
+//! starting a branch for a task, and sending it for review.
+
+use crate::tools::dev_command;
+
+/// Runs git inside the project and returns what it printed.
+fn git(root: &str, args: &[&str]) -> Result<String, String> {
+    let out = dev_command("git")
+        .current_dir(root)
+        .args(args)
+        .output()
+        .map_err(|e| format!("Couldn't run git: {e}"))?;
+    if out.status.success() {
+        Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
+    } else {
+        Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
+    }
+}
+
+/// Branch names Hyades makes look like `12-window-too-small`. Anything
+/// else is refused, so a task title can never sneak in a git option.
+pub fn safe_branch(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 80
+        && !name.starts_with('-')
+        && name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+}
+
+/// "owner/repo" from a GitHub remote, https or ssh.
+pub fn github_repo(remote: &str) -> Option<String> {
+    let rest = remote
+        .strip_prefix("https://github.com/")
+        .or_else(|| remote.strip_prefix("git@github.com:"))
+        .or_else(|| remote.strip_prefix("ssh://git@github.com/"))?;
+    let rest = rest.trim_end_matches('/').trim_end_matches(".git");
+    let mut parts = rest.split('/');
+    let (owner, repo) = (parts.next()?, parts.next()?);
+    if owner.is_empty() || repo.is_empty() || parts.next().is_some() {
+        return None;
+    }
+    Some(format!("{owner}/{repo}"))
+}
+
+/// The project's GitHub repo, or nothing if it isn't on GitHub.
+#[tauri::command]
+pub fn git_github_repo(root: String) -> Option<String> {
+    git(&root, &["remote", "get-url", "origin"]).ok().and_then(|url| github_repo(&url))
+}
+
+#[tauri::command]
+pub fn git_current_branch(root: String) -> Result<String, String> {
+    git(&root, &["rev-parse", "--abbrev-ref", "HEAD"])
+}
+
+/// "Start work": switch to the task's branch, making it if it's new.
+#[tauri::command]
+pub fn git_start_branch(root: String, name: String) -> Result<(), String> {
+    if !safe_branch(&name) {
+        return Err(format!("Not a safe branch name: {name}"));
+    }
+    if git(&root, &["switch", &name]).is_ok() {
+        return Ok(());
+    }
+    git(&root, &["switch", "-c", &name]).map(|_| ())
+}
+
+/// "Send for review": push the branch. The app then opens GitHub's
+/// pull request page for it in the browser.
+#[tauri::command]
+pub fn git_push_branch(root: String, name: String) -> Result<(), String> {
+    if !safe_branch(&name) {
+        return Err(format!("Not a safe branch name: {name}"));
+    }
+    git(&root, &["push", "-u", "origin", &name]).map(|_| ())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn repo() -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().to_str().unwrap();
+        for args in [
+            vec!["init", "-q", "-b", "main"],
+            vec!["config", "user.email", "test@example.com"],
+            vec!["config", "user.name", "Test"],
+            vec!["commit", "-q", "--allow-empty", "-m", "start"],
+            vec!["remote", "add", "origin", "https://github.com/jayjo0512/hyades-demo.git"],
+        ] {
+            git(root, &args).unwrap();
+        }
+        dir
+    }
+
+    #[test]
+    fn finds_the_github_repo_from_https_and_ssh() {
+        assert_eq!(github_repo("https://github.com/jayjo0512/hyades-.git").as_deref(), Some("jayjo0512/hyades-"));
+        assert_eq!(github_repo("git@github.com:tauri-apps/tauri.git").as_deref(), Some("tauri-apps/tauri"));
+        assert_eq!(github_repo("https://gitlab.com/someone/thing"), None);
+    }
+
+    #[test]
+    fn refuses_unsafe_branch_names() {
+        assert!(safe_branch("12-window-too-small"));
+        assert!(!safe_branch("--upload-pack=evil"));
+        assert!(!safe_branch("main; rm -rf"));
+        assert!(!safe_branch(""));
+    }
+
+    #[test]
+    fn starts_a_branch_for_a_task_and_switches_back_to_it() {
+        let dir = repo();
+        let root = dir.path().to_str().unwrap().to_string();
+        git_start_branch(root.clone(), "12-window-too-small".into()).unwrap();
+        assert_eq!(git_current_branch(root.clone()).unwrap(), "12-window-too-small");
+        git(&root, &["switch", "-q", "main"]).unwrap();
+        git_start_branch(root.clone(), "12-window-too-small".into()).unwrap();
+        assert_eq!(git_current_branch(root).unwrap(), "12-window-too-small");
+    }
+
+    #[test]
+    fn reads_the_projects_github_repo() {
+        let dir = repo();
+        let root = dir.path().to_str().unwrap().to_string();
+        assert_eq!(git_github_repo(root).as_deref(), Some("jayjo0512/hyades-demo"));
+    }
+}

@@ -72,4 +72,11 @@ describe("Workshop", () => {
     expect(autocomplete.install).toHaveBeenCalled();
     expect(await screen.findByText(/Autocomplete ready/)).toBeTruthy();
   });
+
+  it("shows the Tasks panel and lets it write to Build output", async () => {
+    const tasks = (log: (t: string) => void) => <button onClick={() => log("Started work on #12")}>Fake tasks</button>;
+    render(<Workshop project={project} api={fakeApi()} Editor={FakeEditor} autocomplete={ready} tasks={tasks} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Fake tasks" }));
+    expect(await screen.findByText("Started work on #12")).toBeTruthy();
+  });
 });
