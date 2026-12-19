@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#18224a"/>
+      <stop offset="1" stop-color="#0b1020"/>
+    </linearGradient>
+    <radialGradient id="gold" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#f2b544" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#f2b544" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="red" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#f78c6c" stop-opacity="0.6"/>
+      <stop offset="1" stop-color="#f78c6c" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bg)"/>
+  <rect x="100.5" y="100.5" width="823" height="823" rx="185" fill="none" stroke="#2a3660" stroke-width="3"/>
+  <!-- faint background stars -->
+  <g fill="#cfd6ff" opacity="0.35">
+    <circle cx="230" cy="260" r="4"/><circle cx="780" cy="230" r="5"/><circle cx="820" cy="560" r="3.5"/>
+    <circle cx="210" cy="700" r="4.5"/><circle cx="470" cy="820" r="3.5"/><circle cx="660" cy="800" r="4"/>
+    <circle cx="330" cy="420" r="3"/><circle cx="700" cy="420" r="3"/>
+  </g>
+  <!-- the V of the Hyades, same shape as the in-app logo, scaled up -->
+  <g transform="translate(512 512) scale(8.2) translate(-44 -42)">
+    <path d="M44 22L24 42M44 22L64 38M24 42L34 62M64 38L58 60" stroke="#3a4a80" stroke-width="1.4" fill="none" stroke-linecap="round"/>
+    <circle cx="44" cy="22" r="13" fill="url(#gold)"/>
+    <circle cx="24" cy="42" r="10" fill="url(#gold)"/>
+    <circle cx="64" cy="38" r="10" fill="url(#gold)"/>
+    <circle cx="34" cy="62" r="9" fill="url(#gold)"/>
+    <circle cx="58" cy="60" r="16" fill="url(#red)"/>
+    <circle cx="44" cy="22" r="5" fill="#f2b544"/>
+    <circle cx="24" cy="42" r="3.6" fill="#f2b544"/>
+    <circle cx="64" cy="38" r="3.6" fill="#f2b544"/>
+    <circle cx="34" cy="62" r="3.2" fill="#f2b544"/>
+    <circle cx="58" cy="60" r="6" fill="#f78c6c"/>
+  </g>
+</svg>
