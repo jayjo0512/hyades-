@@ -1,0 +1,27 @@
+# Dependabot watches Hyades' libraries for security holes and new versions,
+# and opens a pull request when something should be updated.
+version: 2
+updates:
+  # Front end (Monaco, React, the @tauri-apps packages)
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      tauri:
+        patterns: ["@tauri-apps/*"]
+
+  # Back end (the tauri crate and the other Rust libraries)
+  - package-ecosystem: cargo
+    directory: /src-tauri
+    schedule:
+      interval: weekly
+    groups:
+      tauri:
+        patterns: ["tauri", "tauri-*"]
+
+  # The GitHub Actions that test and build Hyades
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
