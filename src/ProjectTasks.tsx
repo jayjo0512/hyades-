@@ -3,11 +3,18 @@ import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { TasksPanel, type GitSteps } from "./TasksPanel";
 import { githubIssuesPlug } from "./plugs/githubIssues";
+import { mcpPlug } from "./plugs/mcpPlug";
 import type { PlugChoice } from "./plugs/types";
 
 /** Wires the Tasks panel to the real project: its git repo and its plugs. */
 export function ProjectTasks({ root, onMessage }: { root: string; onMessage: (text: string) => void }) {
   const [repo, setRepo] = useState<string | null | undefined>(undefined);
+  const [mcpPlugs, setMcpPlugs] = useState<{ id: string; name: string }[]>([]);
+
+  // Private trackers set up on this Mac (plugs.json), e.g. one you built yourself.
+  useEffect(() => {
+    invoke<{ id: string; name: string }[]>("list_mcp_plugs").then(setMcpPlugs, () => setMcpPlugs([]));
+  }, []);
 
   useEffect(() => {
     invoke<string | null>("git_github_repo", { root }).then(setRepo, () => setRepo(null));
@@ -28,8 +35,9 @@ export function ProjectTasks({ root, onMessage }: { root: string; onMessage: (te
       repo
         ? { id: "github", name: "GitHub Issues", plug: githubIssuesPlug(repo) }
         : { id: "github", name: "GitHub Issues", plug: null, reason: "This project isn't on GitHub, so there are no issues to show." },
+      ...mcpPlugs.map((p) => ({ id: `mcp:${p.id}`, name: p.name, plug: mcpPlug(p.id, p.name) })),
     ],
-    [repo],
+    [repo, mcpPlugs],
   );
 
   if (repo === undefined) return null;

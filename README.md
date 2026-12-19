@@ -35,6 +35,35 @@ Hyades needs to be open with a project for the tools to work. The connector only
 
 Tools: `current_project`, `list_files`, `read_file`, `write_file`, `open_file`, `run_app`, `build_app`, `stop_app`, `get_output`.
 
+## Plug in your own task tracker (MCP plugs)
+
+The Tasks panel shows GitHub Issues out of the box. Any other tracker that has an MCP connector can plug in too, including private ones. List them in `plugs.json` in Hyades' settings folder (on a Mac: `~/Library/Application Support/com.makawasystems.hyades/plugs.json`). It stays on your Mac and is never part of a project.
+
+```json
+{
+  "plugs": [
+    {
+      "id": "mytracker",
+      "name": "My Tracker",
+      "command": "/path/to/my-tracker-mcp",
+      "args": [],
+      "tool": "list_tasks",
+      "tasks": {
+        "list": "cards",
+        "id": "number",
+        "title": "title",
+        "id_prefix": "T-",
+        "id_width": 4,
+        "skip_field": "column",
+        "skip_values": ["done"]
+      }
+    }
+  ]
+}
+```
+
+`tool` is the connector's tool that lists tasks (its answer must be JSON). `tasks` says where the list is and which fields hold the id and title, and can leave out finished ones.
+
 ## Build it yourself
 
 You need Node 22 and Rust, plus Tauri's [system setup](https://tauri.app/start/prerequisites/).
