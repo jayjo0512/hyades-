@@ -3,6 +3,7 @@
 mod git;
 mod lsp;
 mod project_files;
+mod run;
 mod tools;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -11,6 +12,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .manage(lsp::Lsp::default())
+        .manage(run::Runner::default())
         .invoke_handler(tauri::generate_handler![
             tools::check_tools,
             tools::install_rust_analyzer,
@@ -21,6 +23,9 @@ pub fn run() {
             git::git_current_branch,
             git::git_start_branch,
             git::git_push_branch,
+            run::run_app,
+            run::build_app,
+            run::stop_app,
             lsp::lsp_start,
             lsp::lsp_send,
             lsp::lsp_stop,

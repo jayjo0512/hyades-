@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState, type ComponentType, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { StarLogo } from "./StarLogo";
 import { FileTree } from "./FileTree";
 import type { Project } from "./recentProjects";
 import type { ProjectApi } from "./projectApi";
 import type { Autocomplete, AutocompleteStatus } from "./autocomplete";
+import type { OutputLine, Runner } from "./runner";
 
 export type EditorProps = {
   path: string;
@@ -14,11 +15,23 @@ export type EditorProps = {
 
 type OpenFile = { path: string; text: string; saved: string };
 
+type RunState = "idle" | "running" | "building" | "finished" | "failed" | "stopped";
+
+const RUN_LABEL: Record<RunState, [string, string]> = {
+  idle: ["Not running", "var(--text-muted)"],
+  running: ["Running", "var(--green)"],
+  building: ["Building a release…", "var(--gold)"],
+  finished: ["Finished", "var(--green)"],
+  failed: ["Stopped with errors", "var(--star)"],
+  stopped: ["Stopped", "var(--text-muted)"],
+};
+
 type Props = {
   project: Project;
   api: ProjectApi;
   Editor: ComponentType<EditorProps>;
   autocomplete: Autocomplete;
+  runner: Runner;
   /** The Tasks panel on the right. Gets a way to write to Build output. */
   tasks?: (log: (text: string) => void) => ReactNode;
   onClose: () => void;
@@ -27,10 +40,44 @@ type Props = {
 const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path;
 
 /** The main window: files on the left, the editor in the middle, output below. */
-export function Workshop({ project, api, Editor, autocomplete, tasks, onClose }: Props) {
+export function Workshop({ project, api, Editor, autocomplete, runner, tasks, onClose }: Props) {
   const [files, setFiles] = useState<OpenFile[]>([]);
   const [active, setActive] = useState<string | null>(null);
-  const [message, setMessage] = useState("Ready.");
+  const [output, setOutput] = useState<OutputLine[]>([{ line: "Ready. Press ▶ Run to build and launch your app.", error: false }]);
+  const [run, setRun] = useState<RunState>("idle");
+  const logRef = useRef<HTMLDivElement>(null);
+
+  // Build output keeps the newest 500 lines.
+  const addLine = useCallback((l: OutputLine) => setOutput((o) => [...o, l].slice(-500)), []);
+  const setMessage = useCallback((line: string) => addLine({ line, error: false }), [addLine]);
+
+  useEffect(() => {
+    const offOut = runner.onOutput(addLine);
+    const offExit = runner.onExit((code) => {
+      setRun(code === 0 ? "finished" : code === null ? "stopped" : "failed");
+      addLine({ line: code === 0 ? "✓ Done." : code === null ? "■ Stopped." : `✗ Ended with code ${code}.`, error: code !== 0 && code !== null });
+    });
+    return () => {
+      offOut();
+      offExit();
+      void runner.stop(); // leaving the project stops its app
+    };
+  }, [runner, addLine]);
+
+  useEffect(() => {
+    logRef.current?.scrollTo?.({ top: logRef.current.scrollHeight });
+  }, [output]);
+
+  async function start(kind: "running" | "building") {
+    setOutput([]);
+    setRun(kind);
+    try {
+      await (kind === "running" ? runner.run() : runner.build());
+    } catch (e) {
+      setRun("failed");
+      addLine({ line: String(e), error: true });
+    }
+  }
   const [status, setStatus] = useState<AutocompleteStatus>("starting");
 
   useEffect(() => {
@@ -63,6 +110,7 @@ export function Workshop({ project, api, Editor, autocomplete, tasks, onClose }:
   );
 
   const current = files.find((f) => f.path === active) ?? null;
+  const busy = run === "running" || run === "building";
 
   function edit(text: string) {
     setFiles((fs) => fs.map((f) => (f.path === active ? { ...f, text } : f)));
@@ -91,10 +139,19 @@ export function Workshop({ project, api, Editor, autocomplete, tasks, onClose }:
         <StarLogo size={26} />
         <strong style={{ fontSize: 15 }}>Hyades</strong>
         <span style={{ padding: "8px 12px", borderRadius: 8, background: "var(--raised)", border: "1px solid var(--border)", color: "var(--text-soft)" }}>{project.name}</span>
-        <button disabled title="Coming next" style={{ height: 36, padding: "0 14px", borderRadius: 8, border: "none", background: "var(--gold)", color: "var(--bg)", fontWeight: 600, opacity: 0.55 }}>
+        <button onClick={() => start("running")} disabled={busy} aria-label="Run" style={{ height: 36, padding: "0 14px", borderRadius: 8, border: "none", background: "var(--gold)", color: "var(--bg)", fontWeight: 600, opacity: busy ? 0.55 : 1 }}>
           ▶ Run
         </button>
-        <span style={{ color: "var(--text-muted)", fontSize: 12 }}>Build and Run come next</span>
+        <button onClick={() => runner.stop()} disabled={!busy} aria-label="Stop" style={{ height: 36, padding: "0 12px", borderRadius: 8, border: "1px solid var(--border-strong)", background: "transparent", color: "var(--text)", opacity: busy ? 1 : 0.55 }}>
+          ■
+        </button>
+        <button onClick={() => start("building")} disabled={busy} style={{ height: 36, padding: "0 14px", borderRadius: 8, border: "1px solid var(--border-strong)", background: "transparent", color: "var(--text)", opacity: busy ? 0.55 : 1 }}>
+          Build
+        </button>
+        <span role="status" style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 14px", borderRadius: 8, background: "var(--raised)" }}>
+          <span style={{ width: 8, height: 8, borderRadius: "50%", background: RUN_LABEL[run][1] }} />
+          {run === "running" ? `Running ${project.name}` : RUN_LABEL[run][0]}
+        </span>
         <button onClick={onClose} style={{ marginLeft: "auto", height: 36, padding: "0 14px", borderRadius: 8, border: "1px solid var(--border-strong)", background: "transparent", color: "var(--text)" }}>
           Close project
         </button>
@@ -128,9 +185,13 @@ export function Workshop({ project, api, Editor, autocomplete, tasks, onClose }:
             )}
           </div>
 
-          <section aria-label="Build output" style={{ height: 180, borderTop: "1px solid var(--border)", background: "var(--panel)", display: "flex", flexDirection: "column" }}>
+          <section aria-label="Build output" style={{ height: 200, borderTop: "1px solid var(--border)", background: "var(--panel)", display: "flex", flexDirection: "column" }}>
             <div style={{ padding: "8px 14px", borderBottom: "1px solid var(--border)", fontSize: 12, fontWeight: 500 }}>Build output</div>
-            <pre role="log" style={{ margin: 0, padding: "10px 16px", fontFamily: "var(--font-code)", fontSize: 12, color: "var(--text-soft)", overflow: "auto" }}>{message}</pre>
+            <div ref={logRef} role="log" style={{ flex: 1, padding: "10px 16px", fontFamily: "var(--font-code)", fontSize: 12, lineHeight: "19px", overflow: "auto" }}>
+              {output.map((o, i) => (
+                <div key={i} style={{ whiteSpace: "pre-wrap", color: o.error ? "var(--star)" : "var(--text-soft)" }}>{o.line}</div>
+              ))}
+            </div>
           </section>
         </main>
         {tasks?.(setMessage)}

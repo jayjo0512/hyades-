@@ -1,8 +1,9 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { Workshop, type EditorProps } from "./Workshop";
 import type { ProjectApi } from "./projectApi";
 import type { Autocomplete } from "./autocomplete";
+import type { OutputLine, Runner } from "./runner";
 
 // A stand-in for Monaco: a plain text box with a Save button.
 function FakeEditor({ value, onChange, onSave }: EditorProps) {
@@ -23,11 +24,27 @@ function fakeApi(): ProjectApi {
 }
 
 const project = { name: "demo", path: "/p" };
+// A stand-in for running the app: tests push lines and exit codes by hand.
+function fakeRunner() {
+  let out: (l: OutputLine) => void = () => {};
+  let exit: (c: number | null) => void = () => {};
+  const r = {
+    run: vi.fn(() => Promise.resolve()),
+    build: vi.fn(() => Promise.resolve()),
+    stop: vi.fn(() => Promise.resolve()),
+    onOutput: (cb: (l: OutputLine) => void) => ((out = cb), () => {}),
+    onExit: (cb: (c: number | null) => void) => ((exit = cb), () => {}),
+    print: (line: string, error = false) => out({ line, error }),
+    finish: (code: number | null) => exit(code),
+  };
+  return r satisfies Runner & object;
+}
+
 const ready: Autocomplete = { start: () => Promise.resolve("ready"), install: () => Promise.resolve() };
 
 describe("Workshop", () => {
   it("opens a file in the editor with its own tab", async () => {
-    render(<Workshop project={project} api={fakeApi()} Editor={FakeEditor} autocomplete={ready} onClose={vi.fn()} />);
+    render(<Workshop project={project} api={fakeApi()} Editor={FakeEditor} autocomplete={ready} runner={fakeRunner()} onClose={vi.fn()} />);
     fireEvent.click(await screen.findByRole("button", { name: "lib.rs" }));
     expect(await screen.findByDisplayValue("fn main() {}")).toBeTruthy();
     expect(screen.getByRole("tab", { name: "lib.rs" })).toBeTruthy();
@@ -35,7 +52,7 @@ describe("Workshop", () => {
 
   it("marks unsaved changes and saves them", async () => {
     const api = fakeApi();
-    render(<Workshop project={project} api={api} Editor={FakeEditor} autocomplete={ready} onClose={vi.fn()} />);
+    render(<Workshop project={project} api={api} Editor={FakeEditor} autocomplete={ready} runner={fakeRunner()} onClose={vi.fn()} />);
     fireEvent.click(await screen.findByRole("button", { name: "lib.rs" }));
     fireEvent.change(await screen.findByLabelText("code"), { target: { value: "fn main() { run() }" } });
     expect(screen.getByLabelText("unsaved changes")).toBeTruthy();
@@ -47,14 +64,14 @@ describe("Workshop", () => {
   });
 
   it("closes a file's tab", async () => {
-    render(<Workshop project={project} api={fakeApi()} Editor={FakeEditor} autocomplete={ready} onClose={vi.fn()} />);
+    render(<Workshop project={project} api={fakeApi()} Editor={FakeEditor} autocomplete={ready} runner={fakeRunner()} onClose={vi.fn()} />);
     fireEvent.click(await screen.findByRole("button", { name: "lib.rs" }));
     fireEvent.click(await screen.findByRole("button", { name: "Close lib.rs" }));
     expect(screen.getByText("Pick a file on the left to start.")).toBeTruthy();
   });
 
   it("says when autocomplete is ready", async () => {
-    render(<Workshop project={project} api={fakeApi()} Editor={FakeEditor} autocomplete={ready} onClose={vi.fn()} />);
+    render(<Workshop project={project} api={fakeApi()} Editor={FakeEditor} autocomplete={ready} runner={fakeRunner()} onClose={vi.fn()} />);
     expect(await screen.findByText(/Autocomplete ready/)).toBeTruthy();
   });
 
@@ -67,7 +84,7 @@ describe("Workshop", () => {
         return Promise.resolve();
       }),
     };
-    render(<Workshop project={project} api={fakeApi()} Editor={FakeEditor} autocomplete={autocomplete} onClose={vi.fn()} />);
+    render(<Workshop project={project} api={fakeApi()} Editor={FakeEditor} autocomplete={autocomplete} runner={fakeRunner()} onClose={vi.fn()} />);
     fireEvent.click(await screen.findByRole("button", { name: "Install" }));
     expect(autocomplete.install).toHaveBeenCalled();
     expect(await screen.findByText(/Autocomplete ready/)).toBeTruthy();
@@ -75,8 +92,39 @@ describe("Workshop", () => {
 
   it("shows the Tasks panel and lets it write to Build output", async () => {
     const tasks = (log: (t: string) => void) => <button onClick={() => log("Started work on #12")}>Fake tasks</button>;
-    render(<Workshop project={project} api={fakeApi()} Editor={FakeEditor} autocomplete={ready} tasks={tasks} onClose={vi.fn()} />);
+    render(<Workshop project={project} api={fakeApi()} Editor={FakeEditor} autocomplete={ready} runner={fakeRunner()} tasks={tasks} onClose={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "Fake tasks" }));
     expect(await screen.findByText("Started work on #12")).toBeTruthy();
+  });
+
+  it("runs the app and shows its output as it builds", async () => {
+    const runner = fakeRunner();
+    render(<Workshop project={project} api={fakeApi()} Editor={FakeEditor} autocomplete={ready} runner={runner} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Run" }));
+    expect(runner.run).toHaveBeenCalled();
+    expect(await screen.findByText("Running demo")).toBeTruthy();
+    act(() => runner.print("Compiling hyades-demo v0.1.0"));
+    expect(screen.getByText("Compiling hyades-demo v0.1.0")).toBeTruthy();
+  });
+
+  it("stops the app with the Stop button", async () => {
+    const runner = fakeRunner();
+    render(<Workshop project={project} api={fakeApi()} Editor={FakeEditor} autocomplete={ready} runner={runner} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Run" }));
+    await screen.findByText("Running demo");
+    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+    expect(runner.stop).toHaveBeenCalled();
+    act(() => runner.finish(null));
+    expect(await screen.findByText("■ Stopped.")).toBeTruthy();
+  });
+
+  it("shows build errors in a warning color", async () => {
+    const runner = fakeRunner();
+    render(<Workshop project={project} api={fakeApi()} Editor={FakeEditor} autocomplete={ready} runner={runner} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Build" }));
+    act(() => runner.print("error[E0425]: cannot find value `x`", true));
+    act(() => runner.finish(101));
+    expect(await screen.findByText("Stopped with errors")).toBeTruthy();
+    expect(screen.getByText("✗ Ended with code 101.")).toBeTruthy();
   });
 });

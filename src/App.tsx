@@ -7,6 +7,7 @@ import { CodeEditor } from "./CodeEditor";
 import { projectApi } from "./projectApi";
 import { rustAutocomplete } from "./autocomplete";
 import { ProjectTasks } from "./ProjectTasks";
+import { projectRunner } from "./runner";
 import { addRecent, loadRecents, projectFromPath, saveRecents, type Project } from "./recentProjects";
 
 const checkTools = () => invoke<ToolCheck>("check_tools");
@@ -29,12 +30,14 @@ export default function App() {
   }
 
   const api = useMemo(() => (project ? projectApi(project.path) : null), [project]);
+  const runner = useMemo(() => (project ? projectRunner(project.path) : null), [project]);
 
-  if (!project || !api) {
+  if (!project || !api || !runner) {
     return <Welcome recents={recents} onOpenFolder={openFolder} onOpenRecent={openProject} checkTools={checkTools} />;
   }
 
   return <Workshop project={project} api={api} Editor={CodeEditor} autocomplete={rustAutocomplete}
+      runner={runner}
       tasks={(log) => <ProjectTasks root={project.path} onMessage={log} />}
       onClose={() => setProject(null)} />;
 }
