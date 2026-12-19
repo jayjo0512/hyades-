@@ -8,7 +8,7 @@ use std::io::{BufRead, BufReader, Read};
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 /// Which package manager the project uses, from its lockfile.
 pub fn package_manager(root: &Path) -> &'static str {
@@ -107,7 +107,7 @@ pub struct Runner {
     current: Mutex<Option<Arc<Mutex<Child>>>>,
 }
 
-fn start(app: AppHandle, runner: &Runner, root: &str, task: &str) -> Result<(), String> {
+pub fn start(app: AppHandle, runner: &Runner, root: &str, task: &str) -> Result<(), String> {
     let mut current = runner.current.lock().map_err(|e| e.to_string())?;
     if let Some(old) = current.take() {
         stop_child(&old);
@@ -124,6 +124,7 @@ fn start(app: AppHandle, runner: &Runner, root: &str, task: &str) -> Result<(), 
     let child = spawn_streaming(
         cmd,
         move |line| {
+            lines_app.state::<crate::control::Control>().remember(&line);
             let _ = lines_app.emit("run-output", line);
         },
         move |code| {
@@ -145,12 +146,16 @@ pub fn build_app(app: AppHandle, runner: State<Runner>, root: String) -> Result<
     start(app, &runner, &root, "build")
 }
 
-#[tauri::command]
-pub fn stop_app(runner: State<Runner>) -> Result<(), String> {
+pub fn stop(runner: &Runner) -> Result<(), String> {
     if let Some(child) = runner.current.lock().map_err(|e| e.to_string())?.take() {
         stop_child(&child);
     }
     Ok(())
+}
+
+#[tauri::command]
+pub fn stop_app(runner: State<Runner>) -> Result<(), String> {
+    stop(&runner)
 }
 
 #[cfg(test)]
