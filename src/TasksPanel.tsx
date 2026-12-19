@@ -16,6 +16,10 @@ export type GitSteps = {
   commitAll: (message: string) => Promise<boolean>;
   pushBranch: (name: string) => Promise<void>;
   openUrl: (url: string) => Promise<void>;
+  /** Changed files that look like secrets (.env, keys, tokens). */
+  secretSuspects?: () => Promise<string[]>;
+  /** Asks a yes/no question. */
+  confirm?: (text: string) => Promise<boolean>;
 };
 
 /** GitHub's "new pull request" page, filled in with the title and a link to the task. */
@@ -146,6 +150,15 @@ export function TasksPanel({ choices, githubRepo, git, onMessage, prStatuses, pr
     if (!review) return;
     setBusy(true);
     try {
+      const suspects = (await git.secretSuspects?.()) ?? [];
+      if (suspects.length > 0 && git.confirm) {
+        const list = suspects.map((f) => `• ${f}`).join("\n");
+        const go = await git.confirm(`These look like secrets (passwords, keys or tokens):\n\n${list}\n\nOnce they're pushed to GitHub they're hard to take back. Still commit?`);
+        if (!go) {
+          onMessage("Didn't commit. Move those out (or add them to .gitignore) and send again.");
+          return;
+        }
+      }
       const committed = await git.commitAll(review.message);
       onMessage(committed ? `Committed: ${review.message}` : "Nothing new to commit. Sending what's already committed.");
       await git.pushBranch(branch);

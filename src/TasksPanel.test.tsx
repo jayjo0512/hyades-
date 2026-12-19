@@ -116,4 +116,32 @@ describe("TasksPanel", () => {
     render(<TasksPanel choices={[issues, mine]} githubRepo="o/r" git={fakeGit()} onMessage={vi.fn()} preferMcpPlug />);
     expect(await screen.findByText("From my tracker")).toBeTruthy();
   });
+  it("asks before committing files that look like secrets, and stops if you say no", async () => {
+    const git = { ...fakeGit(), secretSuspects: vi.fn(async () => [".env"]), confirm: vi.fn(async (_text: string) => false) };
+    const onMessage = vi.fn();
+    render(<TasksPanel choices={[issues]} githubRepo="o/r" git={git} onMessage={onMessage} />);
+    fireEvent.click(await screen.findByText("Window opens too small"));
+    fireEvent.click(screen.getByRole("button", { name: "Start work on #12" }));
+    await screen.findByText("⎇ 12-window-opens-too-small");
+    fireEvent.click(screen.getByRole("button", { name: "Send for review" }));
+    await screen.findByLabelText("What did you change?");
+    fireEvent.click(screen.getByRole("button", { name: "Commit, push & open PR" }));
+
+    await vi.waitFor(() => expect(git.confirm).toHaveBeenCalled());
+    expect(git.confirm.mock.calls[0][0]).toContain(".env");
+    expect(git.commitAll).not.toHaveBeenCalled();
+    expect(git.pushBranch).not.toHaveBeenCalled();
+  });
+
+  it("commits anyway when you say yes to the secrets question", async () => {
+    const git = { ...fakeGit(), secretSuspects: vi.fn(async () => [".env"]), confirm: vi.fn(async (_text: string) => true) };
+    render(<TasksPanel choices={[issues]} githubRepo="o/r" git={git} onMessage={vi.fn()} />);
+    fireEvent.click(await screen.findByText("Window opens too small"));
+    fireEvent.click(screen.getByRole("button", { name: "Start work on #12" }));
+    await screen.findByText("⎇ 12-window-opens-too-small");
+    fireEvent.click(screen.getByRole("button", { name: "Send for review" }));
+    await screen.findByLabelText("What did you change?");
+    fireEvent.click(screen.getByRole("button", { name: "Commit, push & open PR" }));
+    await vi.waitFor(() => expect(git.commitAll).toHaveBeenCalled());
+  });
 });

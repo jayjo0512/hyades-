@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { branchForTask } from "./types";
 import { githubIssuesPlug } from "./githubIssues";
 
@@ -33,10 +33,35 @@ describe("GitHub Issues plug", () => {
 import { mcpPlug } from "./mcpPlug";
 
 describe("MCP plug", () => {
+  function steps(needsOk: string | null, confirmAnswer = true) {
+    return {
+      needsOk: vi.fn(async () => needsOk),
+      approve: vi.fn(async () => {}),
+      tasks: vi.fn(async (id: string) => [{ id: "T-0012", title: `from ${id}` }]),
+      confirm: vi.fn(async (_text: string) => confirmAnswer),
+    };
+  }
+
   it("asks the Rust side for that plug's tasks", async () => {
-    const ask = async (id: string) => [{ id: "T-0012", title: `from ${id}` }];
-    const plug = mcpPlug("mytracker", "My Tracker", ask);
+    const s = steps(null);
+    const plug = mcpPlug("mytracker", "My Tracker", s);
     expect(plug.name).toBe("My Tracker");
     expect(await plug.listTasks()).toEqual([{ id: "T-0012", title: "from mytracker" }]);
+    expect(s.confirm).not.toHaveBeenCalled();
+  });
+
+  it("asks before running a plug's command the first time and remembers the OK", async () => {
+    const s = steps("/usr/local/bin/tracker --mcp");
+    await mcpPlug("mytracker", "My Tracker", s).listTasks();
+    expect(s.confirm.mock.calls[0][0]).toContain("/usr/local/bin/tracker --mcp");
+    expect(s.approve).toHaveBeenCalledWith("mytracker");
+    expect(s.tasks).toHaveBeenCalled();
+  });
+
+  it("doesn't run the plug when you say not now", async () => {
+    const s = steps("/usr/local/bin/tracker --mcp", false);
+    await expect(mcpPlug("mytracker", "My Tracker", s).listTasks()).rejects.toThrow('Didn\'t run "My Tracker"');
+    expect(s.approve).not.toHaveBeenCalled();
+    expect(s.tasks).not.toHaveBeenCalled();
   });
 });
