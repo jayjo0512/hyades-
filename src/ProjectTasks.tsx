@@ -8,7 +8,7 @@ import { fetchPrStatuses } from "./prStatus";
 import type { PlugChoice } from "./plugs/types";
 
 /** Wires the Tasks panel to the real project: its git repo and its plugs. */
-export function ProjectTasks({ root, onMessage }: { root: string; onMessage: (text: string) => void }) {
+export function ProjectTasks({ root, onMessage, preferMcpPlug }: { root: string; onMessage: (text: string) => void; preferMcpPlug?: boolean }) {
   const [repo, setRepo] = useState<string | null | undefined>(undefined);
   const [mcpPlugs, setMcpPlugs] = useState<{ id: string; name: string }[]>([]);
 
@@ -47,5 +47,5 @@ export function ProjectTasks({ root, onMessage }: { root: string; onMessage: (te
   if (repo === undefined) return null;
   const prStatuses = useMemo(() => (repo ? (branches: string[]) => fetchPrStatuses(repo, branches) : undefined), [repo]);
 
-  return <TasksPanel choices={choices} githubRepo={repo} git={git} onMessage={onMessage} prStatuses={prStatuses} />;
+  return <TasksPanel choices={choices} githubRepo={repo} git={git} onMessage={onMessage} prStatuses={prStatuses} preferMcpPlug={preferMcpPlug} />;
 }

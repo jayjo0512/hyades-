@@ -9,10 +9,11 @@ type Props = {
   onOpenFolder: () => void;
   onOpenRecent: (project: Project) => void;
   checkTools: () => Promise<ToolCheck>;
+  onOpenSettings?: () => void;
 };
 
 /** What you see when Hyades opens: start something, or pick up where you left off. */
-export function Welcome({ recents, onOpenFolder, onOpenRecent, checkTools }: Props) {
+export function Welcome({ recents, onOpenFolder, onOpenRecent, checkTools, onOpenSettings }: Props) {
   const [tools, setTools] = useState<ToolCheck | null>(null);
 
   useEffect(() => {
@@ -38,6 +39,11 @@ export function Welcome({ recents, onOpenFolder, onOpenRecent, checkTools }: Pro
             Clone from GitHub <span style={{ color: "var(--text-muted)" }}>· coming soon</span>
           </button>
         </div>
+        {onOpenSettings && (
+          <button onClick={onOpenSettings} style={{ alignSelf: "center", border: "none", background: "transparent", color: "var(--text-muted)", textDecoration: "underline" }}>
+            Settings
+          </button>
+        )}
       </section>
 
       <aside aria-label="Recent projects" style={{ flex: "0 0 340px", background: "var(--panel)", borderLeft: "1px solid var(--border)", padding: "28px 20px", display: "flex", flexDirection: "column", gap: 6 }}>
