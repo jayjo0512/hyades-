@@ -7,6 +7,7 @@ mod lsp;
 mod mcp;
 mod mcp_plugs;
 mod new_project;
+mod plug_wizard;
 mod project_files;
 mod run;
 mod setup_mac;
@@ -49,6 +50,10 @@ pub fn run() {
             mcp_plugs::mcp_plug_tasks,
             mcp_plugs::mcp_plug_needs_ok,
             mcp_plugs::approve_mcp_plug,
+            plug_wizard::tracker_candidates,
+            plug_wizard::scout_tracker,
+            plug_wizard::add_tracker,
+            plug_wizard::remove_tracker,
             run::run_app,
             run::build_app,
             run::stop_app,

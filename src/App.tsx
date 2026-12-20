@@ -17,6 +17,7 @@ import type { ToolName } from "./SetupTools";
 import type { StartSteps } from "./StartProject";
 import { SettingsView } from "./setup/SettingsView";
 import type { ClaudeSteps, ClaudeStatus } from "./setup/ConnectClaude";
+import type { Scout, TrackerSteps, Candidate } from "./setup/AddTracker";
 import { loadSettings, saveSettings, type Settings } from "./setup/settings";
 import { addRecent, loadRecents, projectFromPath, saveRecents, type Project } from "./recentProjects";
 
@@ -26,6 +27,13 @@ const claudeSteps: ClaudeSteps = {
   status: () => invoke<ClaudeStatus>("claude_status"),
   connect: () => invoke<void>("connect_claude"),
   disconnect: () => invoke<void>("disconnect_claude"),
+};
+const trackerSteps: TrackerSteps = {
+  added: () => invoke("list_mcp_plugs"),
+  candidates: () => invoke<Candidate[]>("tracker_candidates"),
+  scout: (name, tool) => invoke<Scout>("scout_tracker", { name, tool: tool ?? null }),
+  add: (name, tool, tasks) => invoke<void>("add_tracker", { name, tool, tasks }),
+  remove: (id) => invoke<void>("remove_tracker", { id }),
 };
 const toolSteps = { check: checkTools, install: installTool };
 const startSteps: StartSteps = {
@@ -44,6 +52,8 @@ export default function App() {
   const [settings, setSettings] = useState<Settings | null>(() => loadSettings());
   const [showSettings, setShowSettings] = useState(false);
   const [opening, setOpening] = useState(true);
+  // Bumped when a tracker is added or removed, so the Tasks panel reloads its plugs.
+  const [plugsVersion, setPlugsVersion] = useState(0);
 
   function changeSettings(s: Settings) {
     setSettings(s);
@@ -75,7 +85,7 @@ export default function App() {
   // First launch: the FSE-lite setup questions.
   if (!settings) return <FirstRun onDone={changeSettings} />;
 
-  const settingsDialog = showSettings && <SettingsView settings={settings} onChange={changeSettings} onClose={() => setShowSettings(false)} claude={claudeSteps} />;
+  const settingsDialog = showSettings && <SettingsView settings={settings} onChange={changeSettings} onClose={() => setShowSettings(false)} claude={claudeSteps} trackers={trackerSteps} onTrackersChanged={() => setPlugsVersion((v) => v + 1)} />;
 
   if (!project || !api || !runner) {
     return (
@@ -95,7 +105,7 @@ export default function App() {
         autocomplete={rustAutocomplete}
         runner={runner}
         remote={appRemote}
-        tasks={settings.tracker === "none" ? undefined : (log) => <ProjectTasks root={project.path} onMessage={log} preferMcpPlug={settings.tracker === "plug"} />}
+        tasks={settings.tracker === "none" ? undefined : (log) => <ProjectTasks key={plugsVersion} root={project.path} onMessage={log} preferMcpPlug={settings.tracker === "plug"} />}
         onOpenSettings={() => setShowSettings(true)}
         onClose={() => setProject(null)}
         tauriCheck={tauriCheck}
