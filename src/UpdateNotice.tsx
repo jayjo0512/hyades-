@@ -10,11 +10,35 @@ type Props = {
 export function UpdateNotice({ find }: Props) {
   const [update, setUpdate] = useState<AvailableUpdate | null>(null);
   const [hidden, setHidden] = useState(false);
+  const [upToDate, setUpToDate] = useState(false);
 
   useEffect(() => {
     find().then(setUpdate, () => {}); // offline: say nothing
   }, [find]);
 
+  // Hyades → Check for Updates…
+  useEffect(() => {
+    const check = () =>
+      find().then(
+        (u) => {
+          setUpdate(u);
+          setHidden(false);
+          setUpToDate(!u);
+          if (!u) setTimeout(() => setUpToDate(false), 4000);
+        },
+        () => {},
+      );
+    window.addEventListener("hyades:check-updates", check);
+    return () => window.removeEventListener("hyades:check-updates", check);
+  }, [find]);
+
+  if (upToDate) {
+    return (
+      <div role="status" aria-label="Hyades update" style={{ position: "fixed", right: 16, bottom: 40, zIndex: 50, padding: "12px 14px", borderRadius: 10, background: "var(--raised)", border: "1px solid var(--border-strong)", fontSize: 13 }}>
+        <span style={{ color: "var(--green)" }}>●</span> You have the newest Hyades.
+      </div>
+    );
+  }
   if (!update || hidden) return null;
 
   return (

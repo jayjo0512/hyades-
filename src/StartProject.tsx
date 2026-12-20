@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 /** The Rust and dialog steps behind New and Clone. Swappable in tests. */
 export type StartSteps = {
@@ -20,8 +20,11 @@ const TEXT: Record<Kind, { label: string; placeholder: string; go: string; busy:
 export const validName = (name: string) => /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/.test(name);
 
 /** One of the Welcome window's start buttons, which opens into a small form. */
-export function StartProject({ kind, steps, onOpen, buttonStyle, children }: { kind: Kind; steps: StartSteps; onOpen: (path: string) => void; buttonStyle: React.CSSProperties; children: React.ReactNode }) {
-  const [open, setOpen] = useState(false);
+export function StartProject({ kind, steps, onOpen, buttonStyle, children, openKey }: { kind: Kind; steps: StartSteps; onOpen: (path: string) => void; buttonStyle: React.CSSProperties; children: React.ReactNode; /** Opens the form (File → New or Clone). Changes every time. */ openKey?: number }) {
+  const [open, setOpen] = useState(openKey !== undefined);
+  useEffect(() => {
+    if (openKey !== undefined) setOpen(true);
+  }, [openKey]);
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

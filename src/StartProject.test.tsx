@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { Welcome } from "./Welcome";
-import { validName } from "./StartProject";
+import { StartProject, validName } from "./StartProject";
 
 const found = () => Promise.resolve({ rust: true, node: true, xcode: true });
 
@@ -65,5 +65,13 @@ describe("New Tauri project and Clone from GitHub", () => {
     expect(validName("My App")).toBe(false);
     expect(validName("-app")).toBe(false);
     expect(validName("../evil")).toBe(false);
+  });
+
+  it("File → New Tauri Project opens the form", async () => {
+    const steps = { pickFolder: vi.fn(), create: vi.fn(), clone: vi.fn() };
+    const { rerender } = render(<StartProject kind="new" steps={steps} onOpen={vi.fn()} buttonStyle={{}}>New</StartProject>);
+    expect(screen.queryByLabelText("Name your app")).toBeNull();
+    rerender(<StartProject kind="new" steps={steps} onOpen={vi.fn()} buttonStyle={{}} openKey={1}>New</StartProject>);
+    expect(await screen.findByLabelText("Name your app")).toBeTruthy();
   });
 });
