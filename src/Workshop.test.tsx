@@ -181,4 +181,23 @@ describe("Workshop", () => {
     fireEvent.click(screen.getByRole("button", { name: "Hide Tauri update note" }));
     expect(screen.queryByText(/Tauri 2.13 is out/)).toBeNull();
   });
+
+  it("offers Set up my Mac inside a project when Rust is missing", async () => {
+    const has = { rust: false, node: true, xcode: true };
+    const tools = { check: vi.fn(async () => ({ ...has })), install: vi.fn(async () => void (has.rust = true)) };
+    render(<Workshop project={project} api={fakeApi()} Editor={FakeEditor} autocomplete={ready} runner={fakeRunner()} onClose={vi.fn()} tools={tools} />);
+    expect(await screen.findByText(/Still needed: Rust/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Set up my Mac" }));
+    await vi.waitFor(() => expect(screen.queryByText(/Still needed/)).toBeNull());
+    expect(tools.install).toHaveBeenCalledWith("rust");
+  });
+
+  it("checks for missing tools again when a run fails", async () => {
+    const tools = { check: vi.fn(async () => ({ rust: true, node: true, xcode: true })), install: vi.fn() };
+    const runner = fakeRunner();
+    render(<Workshop project={project} api={fakeApi()} Editor={FakeEditor} autocomplete={ready} runner={runner} onClose={vi.fn()} tools={tools} />);
+    await vi.waitFor(() => expect(tools.check).toHaveBeenCalledTimes(1));
+    act(() => runner.finish(101));
+    await vi.waitFor(() => expect(tools.check).toHaveBeenCalledTimes(2));
+  });
 });

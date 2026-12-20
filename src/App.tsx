@@ -16,11 +16,18 @@ import { Splash } from "./Splash";
 import type { ToolName } from "./SetupTools";
 import type { StartSteps } from "./StartProject";
 import { SettingsView } from "./setup/SettingsView";
+import type { ClaudeSteps, ClaudeStatus } from "./setup/ConnectClaude";
 import { loadSettings, saveSettings, type Settings } from "./setup/settings";
 import { addRecent, loadRecents, projectFromPath, saveRecents, type Project } from "./recentProjects";
 
 const checkTools = () => invoke<ToolCheck>("check_tools");
 const installTool = (tool: ToolName) => invoke<void>("install_tool", { tool });
+const claudeSteps: ClaudeSteps = {
+  status: () => invoke<ClaudeStatus>("claude_status"),
+  connect: () => invoke<void>("connect_claude"),
+  disconnect: () => invoke<void>("disconnect_claude"),
+};
+const toolSteps = { check: checkTools, install: installTool };
 const startSteps: StartSteps = {
   pickFolder: async () => {
     const picked = await open({ directory: true, title: "Where should it go?" });
@@ -68,7 +75,7 @@ export default function App() {
   // First launch: the FSE-lite setup questions.
   if (!settings) return <FirstRun onDone={changeSettings} />;
 
-  const settingsDialog = showSettings && <SettingsView settings={settings} onChange={changeSettings} onClose={() => setShowSettings(false)} />;
+  const settingsDialog = showSettings && <SettingsView settings={settings} onChange={changeSettings} onClose={() => setShowSettings(false)} claude={claudeSteps} />;
 
   if (!project || !api || !runner) {
     return (
@@ -93,6 +100,7 @@ export default function App() {
         onClose={() => setProject(null)}
         tauriCheck={tauriCheck}
         openUrl={(url) => void openUrl(url)}
+        tools={toolSteps}
       />
       {settingsDialog}
     </>

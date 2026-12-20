@@ -37,6 +37,13 @@ export function Welcome({ recents, onOpenFolder, onOpenRecent, checkTools, insta
           <h1 style={{ margin: 0, fontSize: 34, fontWeight: 600 }}>Hyades</h1>
           <p style={{ margin: 0, color: "var(--text-soft)", fontSize: 14 }}>A free workshop for building Tauri apps</p>
         </div>
+        {tools && missing.length > 0 && installTool && (
+          <div aria-label="Your Mac needs a few things" style={setupCard}>
+            <strong style={{ fontSize: 15 }}>Your Mac needs a few free tools first</strong>
+            <span style={{ color: "var(--text-soft)" }}>Tauri apps are built with Rust and Node. Hyades downloads and installs them for you. No Terminal, no hunting.</span>
+            <SetupTools tools={tools} checkTools={checkTools} installTool={installTool} onDone={setTools} />
+          </div>
+        )}
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           {start && onOpenPath ? (
             <StartProject kind="new" steps={start} onOpen={onOpenPath} buttonStyle={primary}>＋ New Tauri project</StartProject>
@@ -74,7 +81,7 @@ export function Welcome({ recents, onOpenFolder, onOpenRecent, checkTools, insta
           {tools === null && "Checking for Rust and Node…"}
           {tools && missing.length === 0 && <><span style={{ color: "var(--green)" }}>●</span> Rust and Node found</>}
           {tools && missing.length > 0 && !installTool && <><span style={{ color: "var(--star)" }}>●</span> Not found: {missing.join(" and ")}</>}
-          {tools && missing.length > 0 && installTool && <SetupTools tools={tools} checkTools={checkTools} installTool={installTool} onDone={setTools} />}
+          {tools && missing.length > 0 && installTool && <><span style={{ color: "var(--star)" }}>●</span> Setting up: {missing.join(", ")}</>}
         </div>
       </aside>
     </div>
@@ -84,4 +91,5 @@ export function Welcome({ recents, onOpenFolder, onOpenRecent, checkTools, insta
 const base: React.CSSProperties = { height: 48, borderRadius: 10, fontSize: 14, textAlign: "left", padding: "0 18px" };
 const primary: React.CSSProperties = { ...base, border: "none", background: "var(--gold)", color: "var(--bg)", fontWeight: 600 };
 const secondary: React.CSSProperties = { ...base, border: "1px solid var(--border-strong)", background: "var(--raised)", color: "var(--text)" };
+const setupCard: React.CSSProperties = { display: "flex", flexDirection: "column", gap: 8, padding: 18, borderRadius: 12, border: "1px solid var(--gold)", background: "var(--raised)" };
 const recentRow: React.CSSProperties = { display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 2, padding: 10, borderRadius: 8, border: "none", background: "transparent", textAlign: "left" };
