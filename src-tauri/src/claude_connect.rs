@@ -66,7 +66,7 @@ pub fn without_hyades(mut config: Value) -> Value {
     config
 }
 
-fn read_config(file: &Path) -> Result<Value, String> {
+pub fn read_config(file: &Path) -> Result<Value, String> {
     match std::fs::read_to_string(file) {
         Ok(text) if text.trim().is_empty() => Ok(Value::Null),
         Ok(text) => serde_json::from_str(&text).map_err(|_| "Claude's settings file has a typo in it, so Hyades left it alone.".to_string()),

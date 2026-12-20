@@ -48,7 +48,13 @@ Tools: `current_project`, `list_files`, `read_file`, `write_file`, `open_file`, 
 
 ## Plug in your own task tracker (MCP plugs)
 
-The Tasks panel shows GitHub Issues out of the box. Any other tracker that has an MCP connector can plug in too, including private ones. List them in `plugs.json` in Hyades' settings folder (on a Mac: `~/Library/Application Support/com.makawasystems.hyades/plugs.json`). It stays on your Mac and is never part of a project.
+The Tasks panel shows GitHub Issues out of the box. Any other tracker that has an MCP connector can plug in too, including private ones. To plug one in, open **Settings → Trackers → Add a tracker**. Hyades lists the connectors Claude's app already has on your Mac, looks inside the one you pick (it only uses tools that read, never ones that change anything), guesses which field is the number and which is the title, and shows you a preview. Press **Add** and its tasks show up in the Tasks panel. **Unplug** takes it back out.
+
+Your trackers are saved in `plugs.json` on your Mac only, never in a project.
+
+<details><summary>Doing it by hand instead</summary>
+
+List them in `plugs.json` in Hyades' settings folder (on a Mac: `~/Library/Application Support/com.makawasystems.hyades/plugs.json`). It stays on your Mac and is never part of a project.
 
 ```json
 {
@@ -74,6 +80,8 @@ The Tasks panel shows GitHub Issues out of the box. Any other tracker that has a
 ```
 
 `tool` is the connector's tool that lists tasks (its answer must be JSON). `tasks` says where the list is and which fields hold the id and title, and can leave out finished ones.
+
+</details>
 
 ## Build it yourself
 

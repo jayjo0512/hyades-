@@ -23,6 +23,9 @@ pub struct PlugConfig {
     #[serde(default)]
     pub args: Vec<String>,
     /// The tool that lists tasks, and what to pass it.
+    /// Extra settings the connector needs (e.g. a token), as Claude has them.
+    #[serde(default, skip_serializing_if = "serde_json::Map::is_empty")]
+    pub env: serde_json::Map<String, Value>,
     pub tool: String,
     #[serde(default)]
     pub tool_args: Value,
@@ -69,7 +72,7 @@ pub fn plugs_file() -> Option<PathBuf> {
 }
 
 /// Plugs whose command you've said OK to run, kept next to plugs.json.
-fn approved_file() -> Option<PathBuf> {
+pub fn approved_file() -> Option<PathBuf> {
     Some(dirs::config_dir()?.join("com.makawasystems.hyades").join("approved-plugs.json"))
 }
 
@@ -115,11 +118,11 @@ pub fn load_plugs() -> Vec<PlugConfig> {
         .unwrap_or_default()
 }
 
-fn field<'a>(v: &'a Value, dotted: &str) -> Option<&'a Value> {
+pub fn field<'a>(v: &'a Value, dotted: &str) -> Option<&'a Value> {
     dotted.split('.').filter(|p| !p.is_empty()).try_fold(v, |cur, key| cur.get(key))
 }
 
-fn as_text(v: &Value) -> Option<String> {
+pub fn as_text(v: &Value) -> Option<String> {
     match v {
         Value::String(s) => Some(s.clone()),
         Value::Number(n) => Some(n.to_string()),
@@ -148,68 +151,101 @@ pub fn map_tasks(answer: &Value, m: &TaskMapping) -> Result<Vec<PlugTask>, Strin
 }
 
 /// Starts an MCP connector, calls one tool, and returns its text answer.
-pub fn call_tool(command: &str, args: &[String], tool: &str, tool_args: &Value) -> Result<String, String> {
-    call_tool_capped(command, args, tool, tool_args, MAX_OUTPUT)
+pub fn call_tool(command: &str, args: &[String], env: &serde_json::Map<String, Value>, tool: &str, tool_args: &Value) -> Result<String, String> {
+    McpSession::start(command, args, env, MAX_OUTPUT)?.call(tool, tool_args)
 }
 
 /// Same, but stops listening once the connector has sent `max_output` bytes.
+#[cfg(test)]
 pub fn call_tool_capped(command: &str, args: &[String], tool: &str, tool_args: &Value, max_output: u64) -> Result<String, String> {
-    let mut child = Command::new(command)
-        .args(args)
-        .env("PATH", dev_path())
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|e| format!("Couldn't start {command}: {e}"))?;
-    let mut stdin = child.stdin.take().ok_or("No stdin")?;
-    let stdout = child.stdout.take().ok_or("No stdout")?;
+    McpSession::start(command, args, &serde_json::Map::new(), max_output)?.call(tool, tool_args)
+}
 
-    let (tx, rx) = mpsc::channel::<Value>();
-    std::thread::spawn(move || {
-        for line in BufReader::new(stdout.take(max_output)).lines().map_while(Result::ok) {
-            if let Ok(v) = serde_json::from_str::<Value>(&line) {
-                if tx.send(v).is_err() {
-                    break;
-                }
+/// A running MCP connector Hyades is talking to. Stopped when dropped.
+pub struct McpSession {
+    child: std::process::Child,
+    stdin: std::process::ChildStdin,
+    rx: mpsc::Receiver<Value>,
+    next_id: u64,
+}
+
+impl McpSession {
+    /// Starts the connector and says hello.
+    pub fn start(command: &str, args: &[String], env: &serde_json::Map<String, Value>, max_output: u64) -> Result<Self, String> {
+        let mut cmd = Command::new(command);
+        cmd.args(args).env("PATH", dev_path()).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
+        for (k, v) in env {
+            if let Some(v) = v.as_str() {
+                cmd.env(k, v);
             }
         }
-    });
-    let wait_for = |id: u64| -> Result<Value, String> {
+        let mut child = cmd.spawn().map_err(|e| format!("Couldn't start {command}: {e}"))?;
+        let stdin = child.stdin.take().ok_or("No stdin")?;
+        let stdout = child.stdout.take().ok_or("No stdout")?;
+        let (tx, rx) = mpsc::channel::<Value>();
+        std::thread::spawn(move || {
+            for line in BufReader::new(stdout.take(max_output)).lines().map_while(Result::ok) {
+                if let Ok(v) = serde_json::from_str::<Value>(&line) {
+                    if tx.send(v).is_err() {
+                        break;
+                    }
+                }
+            }
+        });
+        let mut session = McpSession { child, stdin, rx, next_id: 1 };
+        session.request("initialize", json!({
+            "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": { "name": "hyades", "version": env!("CARGO_PKG_VERSION") } }))?;
+        session.send(json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }))?;
+        Ok(session)
+    }
+
+    fn send(&mut self, v: Value) -> Result<(), String> {
+        writeln!(self.stdin, "{v}").and_then(|_| self.stdin.flush()).map_err(|e| e.to_string())
+    }
+
+    /// Sends one request and waits for its answer.
+    pub fn request(&mut self, method: &str, params: Value) -> Result<Value, String> {
+        let id = self.next_id;
+        self.next_id += 1;
+        self.send(json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }))?;
         loop {
-            let v = rx.recv_timeout(Duration::from_secs(20)).map_err(|e| match e {
+            let v = self.rx.recv_timeout(Duration::from_secs(20)).map_err(|e| match e {
                 mpsc::RecvTimeoutError::Timeout => "The tracker's connector didn't answer".to_string(),
                 mpsc::RecvTimeoutError::Disconnected => "The tracker's connector stopped, or sent back too much".to_string(),
             })?;
             if v["id"] == id {
-                return Ok(v);
+                if let Some(err) = v.get("error") {
+                    return Err(format!("The tracker said: {}", err["message"].as_str().unwrap_or("error")));
+                }
+                return Ok(v["result"].clone());
             }
         }
-    };
-    let mut send = |v: Value| writeln!(stdin, "{v}").and_then(|_| stdin.flush()).map_err(|e| e.to_string());
+    }
 
-    let result = (|| {
-        send(json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
-            "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": { "name": "hyades", "version": env!("CARGO_PKG_VERSION") } } }))?;
-        wait_for(1)?;
-        send(json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }))?;
-        send(json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": { "name": tool, "arguments": tool_args } }))?;
-        let reply = wait_for(2)?;
-        if let Some(err) = reply.get("error") {
-            return Err(format!("The tracker said: {}", err["message"].as_str().unwrap_or("error")));
-        }
-        let text: String = reply["result"]["content"]
+    /// The connector's tools, as it lists them.
+    pub fn tools(&mut self) -> Result<Vec<Value>, String> {
+        Ok(self.request("tools/list", json!({}))?["tools"].as_array().cloned().unwrap_or_default())
+    }
+
+    /// Calls one tool and returns its text answer.
+    pub fn call(&mut self, tool: &str, tool_args: &Value) -> Result<String, String> {
+        let result = self.request("tools/call", json!({ "name": tool, "arguments": tool_args }))?;
+        let text: String = result["content"]
             .as_array()
             .map(|parts| parts.iter().filter_map(|p| p["text"].as_str()).collect::<Vec<_>>().join(""))
             .unwrap_or_default();
-        if reply["result"]["isError"].as_bool() == Some(true) {
+        if result["isError"].as_bool() == Some(true) {
             return Err(format!("The tracker said: {text}"));
         }
         Ok(text)
-    })();
-    let _ = child.kill();
-    let _ = child.wait();
-    result
+    }
+}
+
+impl Drop for McpSession {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
 }
 
 /// The MCP plugs set up on this Mac (names only; commands stay on the Rust side).
@@ -245,7 +281,7 @@ pub async fn mcp_plug_tasks(id: String) -> Result<Vec<PlugTask>, String> {
         return Err("Hyades needs your OK before it runs this plug's command".into());
     }
     let args = if plug.tool_args.is_null() { json!({}) } else { plug.tool_args.clone() };
-    let text = tauri::async_runtime::spawn_blocking(move || call_tool(&plug.command, &plug.args, &plug.tool, &args).map(|t| (t, plug)))
+    let text = tauri::async_runtime::spawn_blocking(move || call_tool(&plug.command, &plug.args, &plug.env, &plug.tool, &args).map(|t| (t, plug)))
         .await
         .map_err(|e| e.to_string())??;
     let (text, plug) = text;
@@ -291,7 +327,7 @@ mod tests {
     }
 
     fn sample_plug(command: &str) -> PlugConfig {
-        PlugConfig { id: "mine".into(), name: "Mine".into(), command: command.into(), args: vec!["--mcp".into()], tool: "read_board".into(), tool_args: Value::Null, tasks: board_mapping() }
+        PlugConfig { id: "mine".into(), name: "Mine".into(), command: command.into(), args: vec!["--mcp".into()], env: Default::default(), tool: "read_board".into(), tool_args: Value::Null, tasks: board_mapping() }
     }
 
     #[test]
@@ -334,7 +370,7 @@ mod tests {
             *'"id":2'*) echo '{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"{\"cards\":[]}"}]}}' ;;
           esac
         done"#;
-        let text = call_tool("sh", &["-c".into(), script.into()], "read_board", &json!({})).unwrap();
+        let text = call_tool("sh", &["-c".into(), script.into()], &serde_json::Map::new(), "read_board", &json!({})).unwrap();
         assert_eq!(text, r#"{"cards":[]}"#);
     }
 }

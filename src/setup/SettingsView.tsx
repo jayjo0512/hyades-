@@ -1,13 +1,14 @@
+import { AddTracker, type TrackerSteps } from "./AddTracker";
 import { ConnectClaude, type ClaudeSteps } from "./ConnectClaude";
 import { FEATURE_INFO, featuresFor, type Features, type Mode, type Settings, type Tracker } from "./settings";
 
-type Props = { settings: Settings; onChange: (s: Settings) => void; onClose: () => void; claude?: ClaudeSteps };
+type Props = { settings: Settings; onChange: (s: Settings) => void; onClose: () => void; claude?: ClaudeSteps; trackers?: TrackerSteps; onTrackersChanged?: () => void };
 
 const MODE_NAMES: Record<Mode, string> = { solo: "Just me", small: "Me plus a few", team: "A team" };
 const TRACKER_NAMES: Record<Tracker, string> = { github: "GitHub Issues", plug: "Another tracker (MCP plug)", none: "None (hide Tasks)" };
 
 /** Settings: change the setup answers and flip each feature on or off. */
-export function SettingsView({ settings, onChange, onClose, claude }: Props) {
+export function SettingsView({ settings, onChange, onClose, claude, trackers, onTrackersChanged }: Props) {
   const setMode = (mode: Mode) => onChange({ ...settings, mode, features: featuresFor(mode) });
   const flip = (key: keyof Features) => onChange({ ...settings, features: { ...settings.features, [key]: !settings.features[key] } });
 
@@ -41,6 +42,16 @@ export function SettingsView({ settings, onChange, onClose, claude }: Props) {
             ))}
           </select>
         </label>
+
+        {trackers && (
+          <AddTracker
+            steps={trackers}
+            onAdded={() => {
+              if (settings.tracker !== "plug") onChange({ ...settings, tracker: "plug" });
+              onTrackersChanged?.();
+            }}
+          />
+        )}
 
         <fieldset style={{ border: "none", padding: 0, margin: 0, display: "flex", flexDirection: "column", gap: 10 }}>
           <legend style={{ fontWeight: 600, marginBottom: 8 }}>Team features</legend>
