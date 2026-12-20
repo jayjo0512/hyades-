@@ -17,15 +17,19 @@ type Props = {
   /** New project and Clone. Without them those buttons say coming soon. */
   start?: StartSteps;
   onOpenPath?: (path: string) => void;
+  /** File → New Tauri Project or Clone from GitHub opens that form. */
+  startWith?: { kind: "new" | "clone"; key: number } | null;
+  /** File → Set Up My Mac: look again. Changes every time. */
+  recheckKey?: number;
 };
 
 /** What you see when Hyades opens: start something, or pick up where you left off. */
-export function Welcome({ recents, onOpenFolder, onOpenRecent, checkTools, installTool, onOpenSettings, start, onOpenPath }: Props) {
+export function Welcome({ recents, onOpenFolder, onOpenRecent, checkTools, installTool, onOpenSettings, start, onOpenPath, startWith, recheckKey }: Props) {
   const [tools, setTools] = useState<ToolCheck | null>(null);
 
   useEffect(() => {
     checkTools().then(setTools, () => setTools({ rust: false, node: false }));
-  }, [checkTools]);
+  }, [checkTools, recheckKey]);
 
   const missing = tools ? [tools.xcode === false && "Apple's developer tools", !tools.rust && "Rust", !tools.node && "Node"].filter(Boolean) : [];
 
@@ -46,7 +50,7 @@ export function Welcome({ recents, onOpenFolder, onOpenRecent, checkTools, insta
         )}
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           {start && onOpenPath ? (
-            <StartProject kind="new" steps={start} onOpen={onOpenPath} buttonStyle={primary}>＋ New Tauri project</StartProject>
+            <StartProject kind="new" steps={start} onOpen={onOpenPath} buttonStyle={primary} openKey={startWith?.kind === "new" ? startWith.key : undefined}>＋ New Tauri project</StartProject>
           ) : (
             <button style={primary} disabled title="Coming soon">
               ＋ New Tauri project <span style={{ fontWeight: 400, opacity: 0.7 }}>· coming soon</span>
@@ -54,7 +58,7 @@ export function Welcome({ recents, onOpenFolder, onOpenRecent, checkTools, insta
           )}
           <button style={secondary} onClick={onOpenFolder}>Open a folder</button>
           {start && onOpenPath ? (
-            <StartProject kind="clone" steps={start} onOpen={onOpenPath} buttonStyle={secondary}>Clone from GitHub</StartProject>
+            <StartProject kind="clone" steps={start} onOpen={onOpenPath} buttonStyle={secondary} openKey={startWith?.kind === "clone" ? startWith.key : undefined}>Clone from GitHub</StartProject>
           ) : (
             <button style={secondary} disabled title="Coming soon">
               Clone from GitHub <span style={{ color: "var(--text-muted)" }}>· coming soon</span>

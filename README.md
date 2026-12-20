@@ -19,6 +19,20 @@ Named after the Hyades, the star cluster in the head of Taurus the bull. Tauri's
 - **Tasks panel:** GitHub Issues out of the box, or your own tracker through an MCP plug, with pull request status on each task
 - **Update notice:** tells you when a new version is out, with a Download button
 
+## Menu bar and shortcuts
+
+Every menu does something. The Xcode shortcuts work the way you'd expect:
+
+| Menu | What's in it |
+|---|---|
+| **Hyades** | About, Settings (⌘,), Check for Updates |
+| **File** | New Tauri Project (⌘N), Open Folder (⌘O), Clone from GitHub (⇧⌘O), Save (⌘S), Save All (⌥⌘S), Close File (⌘W), Close Project (⇧⌘W) |
+| **Edit** | Undo/Redo (they go to the code editor), Cut/Copy/Paste, Find (⌘F), Find and Replace (⌥⌘F), Go to Line (⌘L), Comment Selection (⌘/) |
+| **View** | Show/Hide Files (⌘1), Tasks (⌘2), Build Output (⇧⌘Y), Zoom In/Out/Actual Size (⌘= ⌘- ⌘0), Full Screen |
+| **Product** | Run (⌘R), Build Release (⌘B), Stop (⌘.), Set Up My Mac |
+| **Window** | Minimize, Zoom, Bring All to Front |
+| **Help** | Hyades on GitHub, Report a Problem, Tauri Docs |
+
 ## Let Claude drive Hyades (MCP)
 
 Hyades has its own MCP connector, so Claude (or any app that speaks MCP) can open files, save them, press Run or Build, and read the build output, all in the Hyades window you're looking at.

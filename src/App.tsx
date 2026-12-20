@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { Welcome, type ToolCheck } from "./Welcome";
@@ -19,6 +19,7 @@ import { SettingsView } from "./setup/SettingsView";
 import type { ClaudeSteps, ClaudeStatus } from "./setup/ConnectClaude";
 import type { Scout, TrackerSteps, Candidate } from "./setup/AddTracker";
 import { loadSettings, saveSettings, type Settings } from "./setup/settings";
+import { appMenu, textBoxHistory, type MenuBus, type MenuCommand } from "./menu";
 import { addRecent, loadRecents, projectFromPath, saveRecents, type Project } from "./recentProjects";
 
 const checkTools = () => invoke<ToolCheck>("check_tools");
@@ -46,7 +47,7 @@ const startSteps: StartSteps = {
 };
 
 /** Shows the Welcome window until a project is open, then the workshop. */
-export default function App() {
+export default function App({ menuBus = appMenu }: { menuBus?: MenuBus } = {}) {
   const [recents, setRecents] = useState<Project[]>(() => loadRecents());
   const [project, setProject] = useState<Project | null>(null);
   const [settings, setSettings] = useState<Settings | null>(() => loadSettings());
@@ -54,6 +55,9 @@ export default function App() {
   const [opening, setOpening] = useState(true);
   // Bumped when a tracker is added or removed, so the Tasks panel reloads its plugs.
   const [plugsVersion, setPlugsVersion] = useState(0);
+  const [menu, setMenu] = useState<MenuCommand | null>(null);
+  const [startWith, setStartWith] = useState<{ kind: "new" | "clone"; key: number } | null>(null);
+  const [recheckKey, setRecheckKey] = useState(0);
 
   function changeSettings(s: Settings) {
     setSettings(s);
@@ -76,6 +80,27 @@ export default function App() {
   const runner = useMemo(() => (project ? projectRunner(project.path) : null), [project]);
   const tauriCheck = useMemo(() => (project && api ? () => checkTauriVersions(project.path, api.readFile) : undefined), [project, api]);
 
+  // The Mac menu bar. App-wide items are done here; the rest go to the workshop.
+  const onMenu = useRef<(id: string) => void>(() => {});
+  onMenu.current = (id: string) => {
+    const key = Date.now();
+    switch (id) {
+      case "new_project":
+      case "clone":
+        setProject(null);
+        setShowSettings(false);
+        return setStartWith({ kind: id === "clone" ? "clone" : "new", key });
+      case "open_folder": return void openFolder();
+      case "close_project": return setProject(null);
+      case "settings": return setShowSettings(true);
+      case "check_updates": return window.dispatchEvent(new CustomEvent("hyades:check-updates"));
+    }
+    if (project) return setMenu({ id, key });
+    if (id === "undo" || id === "redo") return textBoxHistory(id);
+    if (id === "set_up_mac") setRecheckKey(key);
+  };
+  useEffect(() => menuBus((id) => onMenu.current(id)), [menuBus]);
+
   // Lets the MCP connector know which project to work in.
   useEffect(() => shareOpenProject(project?.path ?? null), [project]);
 
@@ -90,7 +115,7 @@ export default function App() {
   if (!project || !api || !runner) {
     return (
       <>
-        <Welcome recents={recents} onOpenFolder={openFolder} onOpenRecent={openProject} checkTools={checkTools} installTool={installTool} onOpenSettings={() => setShowSettings(true)} start={startSteps} onOpenPath={(path) => openProject(projectFromPath(path))} />
+        <Welcome recents={recents} onOpenFolder={openFolder} onOpenRecent={openProject} checkTools={checkTools} installTool={installTool} onOpenSettings={() => setShowSettings(true)} start={startSteps} onOpenPath={(path) => openProject(projectFromPath(path))} startWith={startWith} recheckKey={recheckKey} />
         {settingsDialog}
       </>
     );
@@ -111,6 +136,7 @@ export default function App() {
         tauriCheck={tauriCheck}
         openUrl={(url) => void openUrl(url)}
         tools={toolSteps}
+        menu={menu}
       />
       {settingsDialog}
     </>

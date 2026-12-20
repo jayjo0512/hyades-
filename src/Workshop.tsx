@@ -9,6 +9,7 @@ import type { Remote } from "./remote";
 import { candidatePaths, findLocation } from "./errorLinks";
 import { SetupTools, type ToolName } from "./SetupTools";
 import type { ToolCheck } from "./Welcome";
+import { textBoxHistory, typingInTextBox, type MenuCommand } from "./menu";
 
 export type EditorProps = {
   path: string;
@@ -17,7 +18,11 @@ export type EditorProps = {
   onSave: () => void;
   /** Jump here (e.g. from a clicked error). `key` changes on every jump. */
   goTo?: { line: number; column: number; key: number };
+  /** An Edit menu item for the editor to do. `key` changes every time. */
+  command?: EditorCommand;
 };
+
+export type EditorCommand = { name: "find" | "replace" | "goToLine" | "comment" | "undo" | "redo"; key: number };
 
 type OpenFile = { path: string; text: string; saved: string };
 
@@ -50,6 +55,8 @@ type Props = {
   openUrl?: (url: string) => void;
   /** Checks for Rust, Node and Apple's tools, and installs what's missing. */
   tools?: { check: () => Promise<ToolCheck>; install: (tool: ToolName) => Promise<void> };
+  /** The latest click in the Mac menu bar. */
+  menu?: MenuCommand | null;
 };
 
 const toolsMissing = (t: ToolCheck) => !t.rust || !t.node || t.xcode === false;
@@ -57,7 +64,9 @@ const toolsMissing = (t: ToolCheck) => !t.rust || !t.node || t.xcode === false;
 const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path;
 
 /** The main window: files on the left, the editor in the middle, output below. */
-export function Workshop({ project, api, Editor, autocomplete, runner, remote, tasks, onOpenSettings, onClose, tauriCheck, openUrl, tools }: Props) {
+export function Workshop({ project, api, Editor, autocomplete, runner, remote, tasks, onOpenSettings, onClose, tauriCheck, openUrl, tools, menu }: Props) {
+  const [show, setShow] = useState({ files: true, tasks: true, output: true });
+  const [editorCommand, setEditorCommand] = useState<EditorCommand | undefined>(undefined);
   const [toolCheck, setToolCheck] = useState<ToolCheck | null>(null);
   const recheckTools = useCallback(() => {
     tools?.check().then(setToolCheck, () => {});
@@ -198,6 +207,54 @@ export function Workshop({ project, api, Editor, autocomplete, runner, remote, t
     if (active === path) setActive(rest[rest.length - 1]?.path ?? null);
   }
 
+  async function saveAll() {
+    const unsaved = files.filter((f) => f.text !== f.saved);
+    for (const f of unsaved) {
+      try {
+        await api.writeFile(f.path, f.text);
+        setFiles((fs) => fs.map((x) => (x.path === f.path ? { ...x, saved: f.text } : x)));
+      } catch (e) {
+        setMessage(String(e));
+      }
+    }
+    setMessage(unsaved.length ? `Saved ${unsaved.length} file${unsaved.length === 1 ? "" : "s"}` : "Nothing to save");
+  }
+
+  // Clicks in the Mac menu bar.
+  const menuRef = useRef<(id: string) => void>(() => {});
+  menuRef.current = (id: string) => {
+    const edit = (name: EditorCommand["name"]) => current && setEditorCommand({ name, key: Date.now() });
+    switch (id) {
+      case "save": return void save();
+      case "save_all": return void saveAll();
+      case "close_file": return active ? closeFile(active) : onClose();
+      case "undo":
+      case "redo":
+        return typingInTextBox() || !current ? textBoxHistory(id) : edit(id);
+      case "find": return edit("find");
+      case "replace": return edit("replace");
+      case "go_to_line": return edit("goToLine");
+      case "comment": return edit("comment");
+      case "toggle_files": return setShow((s) => ({ ...s, files: !s.files }));
+      case "toggle_tasks": return setShow((s) => ({ ...s, tasks: !s.tasks }));
+      case "toggle_output": return setShow((s) => ({ ...s, output: !s.output }));
+      case "run":
+      case "build":
+        if (busy) return;
+        setShow((s) => ({ ...s, output: true }));
+        return void start(id === "run" ? "running" : "building");
+      case "stop": return busy ? void runner.stop() : undefined;
+      case "set_up_mac":
+        return tools?.check().then((t) => {
+          setToolCheck(t);
+          if (!toolsMissing(t)) setMessage("✓ Rust, Node and Apple's tools are all set on this Mac.");
+        }, () => {});
+    }
+  };
+  useEffect(() => {
+    if (menu) menuRef.current(menu.id);
+  }, [menu?.key]);
+
   return (
     <div style={{ height: "100%", display: "flex", flexDirection: "column" }}>
       <header style={{ display: "flex", alignItems: "center", gap: 14, padding: "10px 16px", background: "var(--panel)", borderBottom: "1px solid var(--border)", minHeight: 56 }}>
@@ -228,9 +285,9 @@ export function Workshop({ project, api, Editor, autocomplete, runner, remote, t
       </header>
 
       <div style={{ flex: 1, display: "flex", minHeight: 0 }}>
-        <aside style={{ flex: "0 0 240px", background: "var(--panel)", borderRight: "1px solid var(--border)", minHeight: 0 }}>
+        {show.files && <aside style={{ flex: "0 0 240px", background: "var(--panel)", borderRight: "1px solid var(--border)", minHeight: 0 }}>
           <FileTree root={project.path} listDir={api.listDir} selectedPath={active} onOpenFile={openFile} />
-        </aside>
+        </aside>}
 
         <main style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
           <div role="tablist" aria-label="Open files" style={{ display: "flex", background: "var(--panel)", borderBottom: "1px solid var(--border)", overflowX: "auto" }}>
@@ -271,13 +328,13 @@ export function Workshop({ project, api, Editor, autocomplete, runner, remote, t
 
           <div style={{ flex: 1, minHeight: 0 }}>
             {current ? (
-              <Editor path={current.path} value={current.text} onChange={edit} onSave={save} goTo={jump?.path === current.path ? jump : undefined} />
+              <Editor path={current.path} value={current.text} onChange={edit} onSave={save} goTo={jump?.path === current.path ? jump : undefined} command={editorCommand} />
             ) : (
               <p style={{ margin: 0, height: "100%", display: "grid", placeItems: "center", color: "var(--text-muted)" }}>Pick a file on the left to start.</p>
             )}
           </div>
 
-          <section aria-label="Build output" style={{ height: 200, borderTop: "1px solid var(--border)", background: "var(--panel)", display: "flex", flexDirection: "column" }}>
+          {show.output && <section aria-label="Build output" style={{ height: 200, borderTop: "1px solid var(--border)", background: "var(--panel)", display: "flex", flexDirection: "column" }}>
             <div style={{ padding: "8px 14px", borderBottom: "1px solid var(--border)", fontSize: 12, fontWeight: 500 }}>Build output</div>
             <div ref={logRef} role="log" style={{ flex: 1, padding: "10px 16px", fontFamily: "var(--font-code)", fontSize: 12, lineHeight: "19px", overflow: "auto" }}>
               {output.map((o, i) =>
@@ -290,9 +347,9 @@ export function Workshop({ project, api, Editor, autocomplete, runner, remote, t
                 ),
               )}
             </div>
-          </section>
+          </section>}
         </main>
-        {tasks?.(setMessage)}
+        {show.tasks && tasks?.(setMessage)}
       </div>
 
       <footer style={{ display: "flex", gap: 18, alignItems: "center", padding: "0 14px", height: 28, background: "var(--panel)", borderTop: "1px solid var(--border)", color: "var(--text-muted)", fontSize: 11.5 }}>

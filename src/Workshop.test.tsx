@@ -200,4 +200,70 @@ describe("Workshop", () => {
     act(() => runner.finish(101));
     await vi.waitFor(() => expect(tools.check).toHaveBeenCalledTimes(2));
   });
+
+  describe("Mac menu bar", () => {
+    function setup() {
+      const api = fakeApi();
+      const runner = fakeRunner();
+      const seen: string[] = [];
+      function SpyEditor(props: EditorProps) {
+        if (props.command) seen.push(props.command.name);
+        return <FakeEditor {...props} />;
+      }
+      const view = render(<Workshop project={project} api={api} Editor={SpyEditor} autocomplete={ready} runner={runner} onClose={vi.fn()} menu={null} />);
+      let key = 0;
+      const click = (id: string) => view.rerender(<Workshop project={project} api={api} Editor={SpyEditor} autocomplete={ready} runner={runner} onClose={vi.fn()} menu={{ id, key: ++key }} />);
+      return { api, runner, seen, click };
+    }
+
+    it("⌘R runs and ⌘. stops", async () => {
+      const { runner, click } = setup();
+      click("run");
+      await vi.waitFor(() => expect(runner.run).toHaveBeenCalled());
+      click("stop");
+      await vi.waitFor(() => expect(runner.stop).toHaveBeenCalled());
+    });
+
+    it("⌘B builds a release", async () => {
+      const { runner, click } = setup();
+      click("build");
+      await vi.waitFor(() => expect(runner.build).toHaveBeenCalled());
+    });
+
+    it("File → Save saves the open file", async () => {
+      const { api, click } = setup();
+      fireEvent.click(await screen.findByRole("button", { name: "lib.rs" }));
+      fireEvent.change(await screen.findByLabelText("code"), { target: { value: "fn main() { 1 }" } });
+      click("save");
+      await vi.waitFor(() => expect(api.writeFile).toHaveBeenCalledWith("/p/lib.rs", "fn main() { 1 }"));
+    });
+
+    it("File → Close File closes the tab", async () => {
+      const { click } = setup();
+      fireEvent.click(await screen.findByRole("button", { name: "lib.rs" }));
+      await screen.findByRole("tab", { name: "lib.rs" });
+      click("close_file");
+      await vi.waitFor(() => expect(screen.queryByRole("tab", { name: "lib.rs" })).toBeNull());
+    });
+
+    it("Edit → Find and Go to Line reach the editor", async () => {
+      const { seen, click } = setup();
+      fireEvent.click(await screen.findByRole("button", { name: "lib.rs" }));
+      await screen.findByLabelText("code");
+      click("find");
+      click("go_to_line");
+      await vi.waitFor(() => expect(seen).toEqual(expect.arrayContaining(["find", "goToLine"])));
+    });
+
+    it("View hides and shows the files and Build output", async () => {
+      const { click } = setup();
+      await screen.findByRole("button", { name: "lib.rs" });
+      click("toggle_files");
+      await vi.waitFor(() => expect(screen.queryByRole("button", { name: "lib.rs" })).toBeNull());
+      click("toggle_output");
+      await vi.waitFor(() => expect(screen.queryByLabelText("Build output")).toBeNull());
+      click("toggle_output");
+      expect(await screen.findByLabelText("Build output")).toBeTruthy();
+    });
+  });
 });
