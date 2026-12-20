@@ -6,6 +6,7 @@ mod git;
 mod lsp;
 mod mcp;
 mod mcp_plugs;
+mod menu;
 mod new_project;
 mod plug_wizard;
 mod project_files;
@@ -23,6 +24,7 @@ pub fn run() {
         .manage(control::Control::default())
         .setup(|app| {
             control::start(app.handle().clone());
+            menu::install(app)?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

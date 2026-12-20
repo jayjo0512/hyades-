@@ -3,6 +3,7 @@ import type { editor as MonacoEditor } from "monaco-editor";
 import Editor from "@monaco-editor/react";
 import "./monacoSetup";
 import { languageFromPath } from "./language";
+import type { EditorCommand } from "./Workshop";
 
 type Props = {
   path: string;
@@ -10,10 +11,21 @@ type Props = {
   onChange: (value: string) => void;
   onSave: () => void;
   goTo?: { line: number; column: number; key: number };
+  command?: EditorCommand;
+};
+
+/** Monaco's own action for each Edit menu item. */
+const ACTIONS: Record<EditorCommand["name"], string> = {
+  find: "actions.find",
+  replace: "editor.action.startFindReplaceAction",
+  goToLine: "editor.action.gotoLine",
+  comment: "editor.action.commentLine",
+  undo: "undo",
+  redo: "redo",
 };
 
 /** The code editor: Monaco, in Hyades colors. Cmd+S (Ctrl+S) saves. */
-export function CodeEditor({ path, value, onChange, onSave, goTo }: Props) {
+export function CodeEditor({ path, value, onChange, onSave, goTo, command }: Props) {
   // Monaco keeps the first function it is given, so point it at the latest one.
   const saveRef = useRef(onSave);
   saveRef.current = onSave;
@@ -27,6 +39,16 @@ export function CodeEditor({ path, value, onChange, onSave, goTo }: Props) {
     ed.setPosition({ lineNumber: goTo.line, column: goTo.column });
     ed.focus();
   }, [goTo?.key, path]);
+
+  // A click in the Edit menu (Find, Undo, Go to Line…).
+  useEffect(() => {
+    const ed = editorRef.current;
+    if (!ed || !command) return;
+    ed.focus();
+    const action = ACTIONS[command.name];
+    if (command.name === "undo" || command.name === "redo") ed.trigger("menu", action, null);
+    else void ed.getAction(action)?.run();
+  }, [command?.key]);
 
   return (
     <Editor
