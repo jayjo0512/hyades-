@@ -47,8 +47,11 @@ export function ProjectTasks({ root, onMessage, preferMcpPlug }: { root: string;
     [repo, mcpPlugs],
   );
 
-  if (repo === undefined) return null;
   const prStatuses = useMemo(() => (repo ? (branches: string[]) => fetchPrStatuses(repo, branches) : undefined), [repo]);
+
+  // Wait for the GitHub check. This sits below every hook on purpose: returning
+  // early above a hook changes React's hook count and blanks the window.
+  if (repo === undefined) return null;
 
   return <TasksPanel choices={choices} githubRepo={repo} git={git} onMessage={onMessage} prStatuses={prStatuses} preferMcpPlug={preferMcpPlug} />;
 }
