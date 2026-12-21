@@ -26,8 +26,14 @@ type Props = {
 /** What you see when Hyades opens: start something, or pick up where you left off. */
 export function Welcome({ recents, onOpenFolder, onOpenRecent, checkTools, installTool, onOpenSettings, start, onOpenPath, startWith, recheckKey }: Props) {
   const [tools, setTools] = useState<ToolCheck | null>(null);
+  // Set Up My Mac was picked from the menu, so say what we found even when nothing is missing.
+  const [asked, setAsked] = useState(false);
 
   useEffect(() => {
+    if (recheckKey) {
+      setTools(null);
+      setAsked(true);
+    }
     checkTools().then(setTools, () => setTools({ rust: false, node: false }));
   }, [checkTools, recheckKey]);
 
@@ -46,6 +52,20 @@ export function Welcome({ recents, onOpenFolder, onOpenRecent, checkTools, insta
             <strong style={{ fontSize: 15 }}>Your Mac needs a few free tools first</strong>
             <span style={{ color: "var(--text-soft)" }}>Tauri apps are built with Rust and Node. Hyades downloads and installs them for you. No Terminal, no hunting.</span>
             <SetupTools tools={tools} checkTools={checkTools} installTool={installTool} onDone={setTools} />
+          </div>
+        )}
+        {asked && tools === null && (
+          <div aria-label="Checking your Mac" style={setupCard}>
+            <span style={{ color: "var(--text-soft)" }}>Checking this Mac for Rust, Node and Apple's tools…</span>
+          </div>
+        )}
+        {asked && tools && missing.length === 0 && (
+          <div aria-label="Your Mac is all set" style={setupCard}>
+            <strong style={{ fontSize: 15 }}><span style={{ color: "var(--green)" }}>✓</span> This Mac is all set</strong>
+            <span style={{ color: "var(--text-soft)" }}>Rust, Node and Apple's developer tools are installed. Nothing to do.</span>
+            <button onClick={() => setAsked(false)} style={{ alignSelf: "flex-start", height: 32, padding: "0 14px", borderRadius: 8, border: "1px solid var(--border-strong)", background: "transparent", color: "var(--text)" }}>
+              OK
+            </button>
           </div>
         )}
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
