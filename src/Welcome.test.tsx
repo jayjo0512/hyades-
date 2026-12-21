@@ -30,4 +30,21 @@ describe("Welcome", () => {
     render(<Welcome recents={[]} onOpenFolder={vi.fn()} onOpenRecent={vi.fn()} checkTools={noRust} />);
     expect(await screen.findByText(/Not found: Rust/)).toBeTruthy();
   });
+
+  it("says the Mac is all set when Set Up My Mac is picked and nothing is missing", async () => {
+    const { rerender } = render(<Welcome recents={[]} onOpenFolder={vi.fn()} onOpenRecent={vi.fn()} checkTools={found} />);
+    await screen.findByText(/Rust and Node found/);
+    expect(screen.queryByText(/This Mac is all set/)).toBeNull();
+    rerender(<Welcome recents={[]} onOpenFolder={vi.fn()} onOpenRecent={vi.fn()} checkTools={found} recheckKey={1} />);
+    expect(await screen.findByText(/This Mac is all set/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "OK" }));
+    expect(screen.queryByText(/This Mac is all set/)).toBeNull();
+  });
+
+  it("offers to install when Set Up My Mac is picked and Rust is missing", async () => {
+    const noRust = () => Promise.resolve({ rust: false, node: true });
+    render(<Welcome recents={[]} onOpenFolder={vi.fn()} onOpenRecent={vi.fn()} checkTools={noRust} installTool={vi.fn()} recheckKey={1} />);
+    expect(await screen.findByRole("button", { name: "Set up my Mac" })).toBeTruthy();
+    expect(screen.queryByText(/This Mac is all set/)).toBeNull();
+  });
 });
