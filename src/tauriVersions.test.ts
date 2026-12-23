@@ -9,18 +9,18 @@ describe("Tauri version check", () => {
     expect(cleanVersion("latest")).toBeNull();
   });
 
-  it("reads the tauri crate from Cargo.lock, or Cargo.toml when there's no lock", () => {
+  it("reads the tauri crate from Cargo.lock, or a pinned Cargo.toml when there's no lock", () => {
     const lock = '[[package]]\nname = "tauri"\nversion = "2.8.4"\nsource = "registry"\n';
     expect(crateVersion(lock, null)).toBe("2.8.4");
-    expect(crateVersion(null, '[dependencies]\ntauri = { version = "2.5", features = [] }\n')).toBe("2.5.0");
-    expect(crateVersion(null, '[dependencies]\ntauri = "2"\ntauri-build = "2"\n')).toBe("2.0.0");
+    expect(crateVersion(null, '[dependencies]\ntauri = { version = "~2.5", features = [] }\n')).toBe("2.5.0");
+    expect(crateVersion(null, '[dependencies]\ntauri = "=2.4.1"\ntauri-build = "2"\n')).toBe("2.4.1");
     expect(crateVersion(null, '[dependencies]\ntauri-plugin-opener = "2"\n')).toBeNull();
   });
 
-  it("reads @tauri-apps/api from package-lock.json, or package.json when there's no lock", () => {
+  it("reads @tauri-apps/api from package-lock.json, or a pinned package.json when there's no lock", () => {
     const lock = JSON.stringify({ packages: { "node_modules/@tauri-apps/api": { version: "2.7.0" } } });
     expect(npmVersion(lock, null)).toBe("2.7.0");
-    expect(npmVersion(null, JSON.stringify({ dependencies: { "@tauri-apps/api": "^2.4.1" } }))).toBe("2.4.1");
+    expect(npmVersion(null, JSON.stringify({ dependencies: { "@tauri-apps/api": "~2.4.1" } }))).toBe("2.4.1");
     expect(npmVersion("not json", "also not json")).toBeNull();
   });
 
@@ -44,8 +44,8 @@ describe("Tauri version check", () => {
 
   it("checks a whole project against crates.io and npm", async () => {
     const files: Record<string, string> = {
-      "/p/src-tauri/Cargo.toml": '[dependencies]\ntauri = { version = "2.2" }\n',
-      "/p/package.json": JSON.stringify({ dependencies: { "@tauri-apps/api": "^2.2.0" } }),
+      "/p/src-tauri/Cargo.toml": '[dependencies]\ntauri = { version = "~2.2" }\n',
+      "/p/package.json": JSON.stringify({ dependencies: { "@tauri-apps/api": "~2.2.0" } }),
     };
     const read = async (path: string) => {
       if (path in files) return files[path];
@@ -55,6 +55,17 @@ describe("Tauri version check", () => {
       new Response(JSON.stringify(url.includes("crates.io") ? { crate: { max_stable_version: "2.13.1" } } : { version: "2.13.0" }))) as unknown as typeof fetch;
     const note = await checkTauriVersions("/p", read, fake);
     expect(note?.text).toBe("Tauri 2.13 is out (this project uses tauri crate 2.2, @tauri-apps/api 2.2). Want to update?");
+  });
+
+  it("says nothing about a brand-new project that hasn't been run yet", async () => {
+    const files: Record<string, string> = {
+      "/p/src-tauri/Cargo.toml": '[dependencies]\ntauri = { version = "2", features = [] }\n',
+      "/p/package.json": JSON.stringify({ dependencies: { "@tauri-apps/api": "^2" } }),
+    };
+    const read = async (path: string) => files[path] ?? Promise.reject(new Error("missing"));
+    const fake = (async (url: string) =>
+      new Response(JSON.stringify(url.includes("crates.io") ? { crate: { max_stable_version: "2.13.1" } } : { version: "2.13.0" }))) as unknown as typeof fetch;
+    expect(await checkTauriVersions("/p", read, fake)).toBeNull();
   });
 
   it("stays quiet for folders that aren't Tauri projects", async () => {
