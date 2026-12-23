@@ -21,15 +21,24 @@ export function cleanVersion(raw: string | null | undefined): string | null {
   return m ? `${m[1]}.${m[2] ?? 0}.${m[3] ?? 0}` : null;
 }
 
-/** The tauri crate's version: exact from Cargo.lock, else what Cargo.toml asks for. */
+/**
+ * For a project that has no lock file yet. "2" or "^2.4" means "the newest 2.x",
+ * so it can't be behind and there's nothing to say. Only a pinned version
+ * ("=2.4.0" or "~2.4") tells us what it will really use.
+ */
+export function pinnedVersion(raw: string | null | undefined): string | null {
+  return raw && /^\s*[=~]/.test(raw) ? cleanVersion(raw) : null;
+}
+
+/** The tauri crate's version: exact from Cargo.lock, else what Cargo.toml pins. */
 export function crateVersion(cargoLock: string | null, cargoToml: string | null): string | null {
   const locked = cargoLock?.match(/\[\[package\]\]\s*name = "tauri"\s*version = "([^"]+)"/);
   if (locked) return cleanVersion(locked[1]);
   const asked = cargoToml?.match(/^\s*tauri\s*=\s*(?:"([^"]+)"|\{[^}]*?version\s*=\s*"([^"]+)")/m);
-  return asked ? cleanVersion(asked[1] ?? asked[2]) : null;
+  return asked ? pinnedVersion(asked[1] ?? asked[2]) : null;
 }
 
-/** @tauri-apps/api's version: exact from package-lock.json, else what package.json asks for. */
+/** @tauri-apps/api's version: exact from package-lock.json, else what package.json pins. */
 export function npmVersion(packageLock: string | null, packageJson: string | null): string | null {
   try {
     const lock = packageLock ? JSON.parse(packageLock) : null;
@@ -40,7 +49,7 @@ export function npmVersion(packageLock: string | null, packageJson: string | nul
   }
   try {
     const pkg = packageJson ? JSON.parse(packageJson) : null;
-    return cleanVersion(pkg?.dependencies?.["@tauri-apps/api"] ?? pkg?.devDependencies?.["@tauri-apps/api"]);
+    return pinnedVersion(pkg?.dependencies?.["@tauri-apps/api"] ?? pkg?.devDependencies?.["@tauri-apps/api"]);
   } catch {
     return null;
   }
