@@ -68,6 +68,8 @@ pub fn add_project_folder(message: &str, root: &str) -> String {
 /// Starts rust-analyzer for a project (or keeps the one already running).
 #[tauri::command]
 pub fn lsp_start(app: AppHandle, lsp: State<Lsp>, root: String) -> Result<(), String> {
+    // rust-analyzer runs the project's build scripts, so this counts as running it.
+    crate::trust::require(&root)?;
     let mut slot = lsp.inner.lock().map_err(|e| e.to_string())?;
     if let Some(running) = slot.as_mut() {
         if running.root == root && running.child.try_wait().ok().flatten().is_none() {

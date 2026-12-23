@@ -13,6 +13,7 @@ import { projectRunner } from "./runner";
 import { appRemote, shareOpenProject } from "./remote";
 import { FirstRun } from "./setup/FirstRun";
 import { Splash } from "./Splash";
+import { TrustQuestion, trustSteps } from "./TrustQuestion";
 import type { ToolName } from "./SetupTools";
 import type { StartSteps } from "./StartProject";
 import { SettingsView } from "./setup/SettingsView";
@@ -50,6 +51,8 @@ const startSteps: StartSteps = {
 export default function App({ menuBus = appMenu }: { menuBus?: MenuBus } = {}) {
   const [recents, setRecents] = useState<Project[]>(() => loadRecents());
   const [project, setProject] = useState<Project | null>(null);
+  // Whether the open project may run code. "ask" shows the question, "look" is read-only.
+  const [trust, setTrust] = useState<{ path: string; answer: "yes" | "ask" | "look" } | null>(null);
   const [settings, setSettings] = useState<Settings | null>(() => loadSettings());
   const [showSettings, setShowSettings] = useState(false);
   const [opening, setOpening] = useState(true);
@@ -76,6 +79,16 @@ export default function App({ menuBus = appMenu }: { menuBus?: MenuBus } = {}) {
     if (typeof picked === "string") openProject(projectFromPath(picked));
   }
 
+  useEffect(() => {
+    if (!project) return setTrust(null);
+    let live = true;
+    const answer = (a: "yes" | "ask") => live && setTrust({ path: project.path, answer: a });
+    trustSteps.check(project.path).then((ok) => answer(ok ? "yes" : "ask"), () => answer("ask"));
+    return () => {
+      live = false;
+    };
+  }, [project]);
+
   const api = useMemo(() => (project ? projectApi(project.path) : null), [project]);
   const runner = useMemo(() => (project ? projectRunner(project.path) : null), [project]);
   const tauriCheck = useMemo(() => (project && api ? () => checkTauriVersions(project.path, api.readFile) : undefined), [project, api]);
@@ -95,7 +108,7 @@ export default function App({ menuBus = appMenu }: { menuBus?: MenuBus } = {}) {
       case "settings": return setShowSettings(true);
       case "check_updates": return window.dispatchEvent(new CustomEvent("hyades:check-updates"));
     }
-    if (project) return setMenu({ id, key });
+    if (project && trust?.path === project.path && trust.answer !== "ask") return setMenu({ id, key });
     if (id === "undo" || id === "redo") return textBoxHistory(id);
     if (id === "set_up_mac") setRecheckKey(key);
   };
@@ -121,16 +134,34 @@ export default function App({ menuBus = appMenu }: { menuBus?: MenuBus } = {}) {
     );
   }
 
+  // Nothing from the project is loaded until we know if you trust it.
+  if (trust?.path !== project.path) return settingsDialog || null;
+  const trustIt = async () => {
+    await trustSteps.trust(project.path);
+    setTrust({ path: project.path, answer: "yes" });
+  };
+  if (trust.answer === "ask") {
+    return (
+      <>
+        <TrustQuestion key={project.path} project={project} onTrust={trustIt} onLook={() => setTrust({ path: project.path, answer: "look" })} onCancel={() => setProject(null)} />
+        {settingsDialog}
+      </>
+    );
+  }
+  const lookOnly = trust.answer === "look";
+
   return (
     <>
       <Workshop
+        key={project.path}
+        onAskTrust={lookOnly ? () => setTrust({ path: project.path, answer: "ask" }) : undefined}
         project={project}
         api={api}
         Editor={CodeEditor}
         autocomplete={rustAutocomplete}
         runner={runner}
         remote={appRemote}
-        tasks={settings.tracker === "none" ? undefined : (log) => <ProjectTasks key={plugsVersion} root={project.path} onMessage={log} preferMcpPlug={settings.tracker === "plug"} />}
+        tasks={lookOnly || settings.tracker === "none" ? undefined : (log) => <ProjectTasks key={plugsVersion} root={project.path} onMessage={log} preferMcpPlug={settings.tracker === "plug"} />}
         onOpenSettings={() => setShowSettings(true)}
         onClose={() => setProject(null)}
         tauriCheck={tauriCheck}

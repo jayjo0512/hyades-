@@ -55,6 +55,8 @@ type Props = {
   openUrl?: (url: string) => void;
   /** Checks for Rust, Node and Apple's tools, and installs what's missing. */
   tools?: { check: () => Promise<ToolCheck>; install: (tool: ToolName) => Promise<void> };
+  /** Set when you're just looking around: nothing in the project may run. Asks the trust question again. */
+  onAskTrust?: () => void;
   /** The latest click in the Mac menu bar. */
   menu?: MenuCommand | null;
 };
@@ -64,7 +66,8 @@ const toolsMissing = (t: ToolCheck) => !t.rust || !t.node || t.xcode === false;
 const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path;
 
 /** The main window: files on the left, the editor in the middle, output below. */
-export function Workshop({ project, api, Editor, autocomplete, runner, remote, tasks, onOpenSettings, onClose, tauriCheck, openUrl, tools, menu }: Props) {
+export function Workshop({ project, api, Editor, autocomplete, runner, remote, tasks, onOpenSettings, onClose, tauriCheck, openUrl, tools, menu, onAskTrust }: Props) {
+  const lookOnly = !!onAskTrust;
   const [show, setShow] = useState({ files: true, tasks: true, output: true });
   const [editorCommand, setEditorCommand] = useState<EditorCommand | undefined>(undefined);
   const [toolCheck, setToolCheck] = useState<ToolCheck | null>(null);
@@ -79,7 +82,7 @@ export function Workshop({ project, api, Editor, autocomplete, runner, remote, t
   }, [tauriCheck]);
   const [files, setFiles] = useState<OpenFile[]>([]);
   const [active, setActive] = useState<string | null>(null);
-  const [output, setOutput] = useState<OutputLine[]>([{ line: "Ready. Press ▶ Run to build and launch your app.", error: false }]);
+  const [output, setOutput] = useState<OutputLine[]>([{ line: lookOnly ? "Run and Build are off while you're just looking." : "Ready. Press ▶ Run to build and launch your app.", error: false }]);
   const [run, setRun] = useState<RunState>("idle");
   const [jump, setJump] = useState<{ path: string; line: number; column: number; key: number } | null>(null);
   const logRef = useRef<HTMLDivElement>(null);
@@ -120,8 +123,9 @@ export function Workshop({ project, api, Editor, autocomplete, runner, remote, t
   const [status, setStatus] = useState<AutocompleteStatus>("starting");
 
   useEffect(() => {
+    if (lookOnly) return;
     autocomplete.start(project.path).then(setStatus, () => setStatus("failed"));
-  }, [autocomplete, project.path]);
+  }, [autocomplete, project.path, lookOnly]);
 
   async function installRustAnalyzer() {
     setStatus("installing");
@@ -240,7 +244,7 @@ export function Workshop({ project, api, Editor, autocomplete, runner, remote, t
       case "toggle_output": return setShow((s) => ({ ...s, output: !s.output }));
       case "run":
       case "build":
-        if (busy) return;
+        if (busy || lookOnly) return;
         setShow((s) => ({ ...s, output: true }));
         return void start(id === "run" ? "running" : "building");
       case "stop": return busy ? void runner.stop() : undefined;
@@ -261,13 +265,13 @@ export function Workshop({ project, api, Editor, autocomplete, runner, remote, t
         <StarLogo size={26} />
         <strong style={{ fontSize: 15 }}>Hyades</strong>
         <span style={{ padding: "8px 12px", borderRadius: 8, background: "var(--raised)", border: "1px solid var(--border)", color: "var(--text-soft)" }}>{project.name}</span>
-        <button onClick={() => start("running")} disabled={busy} aria-label="Run" style={{ height: 36, padding: "0 14px", borderRadius: 8, border: "none", background: "var(--gold)", color: "var(--bg)", fontWeight: 600, opacity: busy ? 0.55 : 1 }}>
+        <button onClick={() => start("running")} disabled={busy || lookOnly} aria-label="Run" style={{ height: 36, padding: "0 14px", borderRadius: 8, border: "none", background: "var(--gold)", color: "var(--bg)", fontWeight: 600, opacity: busy || lookOnly ? 0.55 : 1 }}>
           ▶ Run
         </button>
         <button onClick={() => runner.stop()} disabled={!busy} aria-label="Stop" style={{ height: 36, padding: "0 12px", borderRadius: 8, border: "1px solid var(--border-strong)", background: "transparent", color: "var(--text)", opacity: busy ? 1 : 0.55 }}>
           ■
         </button>
-        <button onClick={() => start("building")} disabled={busy} style={{ height: 36, padding: "0 14px", borderRadius: 8, border: "1px solid var(--border-strong)", background: "transparent", color: "var(--text)", opacity: busy ? 0.55 : 1 }}>
+        <button onClick={() => start("building")} disabled={busy || lookOnly} style={{ height: 36, padding: "0 14px", borderRadius: 8, border: "1px solid var(--border-strong)", background: "transparent", color: "var(--text)", opacity: busy || lookOnly ? 0.55 : 1 }}>
           Build
         </button>
         <span role="status" style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 14px", borderRadius: 8, background: "var(--raised)" }}>
@@ -304,7 +308,16 @@ export function Workshop({ project, api, Editor, autocomplete, runner, remote, t
             ))}
           </div>
 
-          {tools && toolCheck && toolsMissing(toolCheck) && (
+          {onAskTrust && (
+            <div role="note" aria-label="Just looking" style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 14px", background: "var(--raised)", borderBottom: "1px solid var(--gold)", fontSize: 12.5 }}>
+              <span style={{ color: "var(--text-soft)" }}>You're just looking around. Nothing in this project will run.</span>
+              <button onClick={onAskTrust} style={{ border: "none", background: "transparent", color: "var(--blue)", padding: 0, fontSize: 12.5, textDecoration: "underline" }}>
+                I trust it
+              </button>
+            </div>
+          )}
+
+          {!lookOnly && tools && toolCheck && toolsMissing(toolCheck) && (
             <div role="note" aria-label="Set up my Mac" style={{ display: "flex", flexDirection: "column", gap: 6, padding: "12px 16px", background: "var(--raised)", borderBottom: "1px solid var(--gold)", fontSize: 12.5 }}>
               <strong>Run and Build need a few free tools on this Mac.</strong>
               <SetupTools tools={toolCheck} checkTools={tools.check} installTool={tools.install} onDone={setToolCheck} />
@@ -354,7 +367,8 @@ export function Workshop({ project, api, Editor, autocomplete, runner, remote, t
 
       <footer style={{ display: "flex", gap: 18, alignItems: "center", padding: "0 14px", height: 28, background: "var(--panel)", borderTop: "1px solid var(--border)", color: "var(--text-muted)", fontSize: 11.5 }}>
         <span role="status">
-          {status === "starting" && "Starting autocomplete…"}
+          {lookOnly && "Autocomplete is off while you're just looking"}
+          {!lookOnly && status === "starting" && "Starting autocomplete…"}
           {status === "ready" && <><span style={{ color: "var(--green)" }}>●</span> Autocomplete ready (rust-analyzer)</>}
           {status === "installing" && "Installing rust-analyzer… this takes a minute"}
           {status === "failed" && <><span style={{ color: "var(--star)" }}>●</span> Autocomplete didn't start</>}

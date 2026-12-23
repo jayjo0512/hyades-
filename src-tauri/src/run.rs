@@ -109,6 +109,7 @@ pub struct Runner {
 }
 
 pub fn start(app: AppHandle, runner: &Runner, root: &str, task: &str) -> Result<(), String> {
+    crate::trust::require(root)?;
     let mut current = runner.current.lock().map_err(|e| e.to_string())?;
     if let Some(old) = current.take() {
         stop_child(&old);

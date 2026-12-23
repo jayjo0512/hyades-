@@ -2,7 +2,8 @@
 //!
 //! New: runs Tauri's official project maker (create-tauri-app, React +
 //! TypeScript) with no questions, then installs its packages.
-//! Clone: copies a GitHub repo down with git, then installs its packages.
+//! Clone: copies a GitHub repo down with git. Its packages wait until you've
+//! said you trust the project, because installing them can run its code.
 //!
 //! Names and repos are checked letter by letter before they go anywhere
 //! near a command, and they're always passed as single arguments, never
@@ -101,13 +102,16 @@ pub fn clone(parent: &str, repo: &str) -> Result<PathBuf, String> {
     let target_text = target.to_string_lossy().into_owned();
     run_in(Path::new(parent), "git", &["clone", "--", &url, &target_text])
         .map_err(|e| format!("Couldn't copy it from GitHub (is it public, and spelled right?): {e}"))?;
-    install_packages(&target)?;
     Ok(target)
 }
 
 #[tauri::command]
 pub async fn create_project(parent: String, name: String) -> Result<String, String> {
-    tauri::async_runtime::spawn_blocking(move || create(&parent, &name).map(|p| p.to_string_lossy().into_owned()))
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = create(&parent, &name)?.to_string_lossy().into_owned();
+        crate::trust::trust(&path)?; // you just made it, from Tauri's own starter
+        Ok(path)
+    })
         .await
         .map_err(|e| e.to_string())?
 }
@@ -117,6 +121,21 @@ pub async fn clone_project(parent: String, repo: String) -> Result<String, Strin
     tauri::async_runtime::spawn_blocking(move || clone(&parent, &repo).map(|p| p.to_string_lossy().into_owned()))
         .await
         .map_err(|e| e.to_string())?
+}
+
+/// After you've said you trust a project: installs its packages if they aren't there yet.
+#[tauri::command]
+pub async fn install_missing_packages(root: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::trust::require(&root)?;
+        let project = Path::new(&root);
+        if project.join("node_modules").exists() {
+            return Ok(());
+        }
+        install_packages(project)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[cfg(test)]
@@ -191,5 +210,6 @@ mod tests {
         let path = clone(dir.path().to_str().unwrap(), "https://github.com/tauri-apps/create-tauri-app").unwrap();
         assert!(path.ends_with("create-tauri-app"));
         assert!(path.join(".git").exists());
+        assert!(!path.join("node_modules").exists(), "packages wait until the project is trusted");
     }
 }
