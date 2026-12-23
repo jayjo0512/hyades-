@@ -2,6 +2,7 @@
 //! (`tauri dev` and `tauri build`) and streams what they print to the
 //! Build output panel.
 
+use crate::clean_line::{clean, is_problem};
 use crate::tools::dev_path;
 use serde::Serialize;
 use std::io::{BufRead, BufReader, Read};
@@ -123,7 +124,9 @@ pub fn start(app: AppHandle, runner: &Runner, root: &str, task: &str) -> Result<
     let lines_app = app.clone();
     let child = spawn_streaming(
         cmd,
-        move |line| {
+        move |raw| {
+            let text = clean(&raw.line);
+            let line = OutputLine { error: raw.error && is_problem(&text), line: text };
             lines_app.state::<crate::control::Control>().remember(&line);
             let _ = lines_app.emit("run-output", line);
         },

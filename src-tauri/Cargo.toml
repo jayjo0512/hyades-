@@ -1,6 +1,6 @@
 [package]
 name = "hyades"
-version = "0.2.0"
+version = "0.2.1"
 description = "A free, open source workshop for building Tauri apps"
 authors = ["MaKawa Systems"]
 license = "MIT"
