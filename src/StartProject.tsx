@@ -14,7 +14,7 @@ type Kind = "new" | "clone";
 
 const TEXT: Record<Kind, { label: string; placeholder: string; go: string; busy: string }> = {
   new: { label: "Name your app", placeholder: "my-app", go: "Create", busy: "Making your project and installing its packages… about a minute." },
-  clone: { label: "GitHub repo", placeholder: "owner/repo or a github.com link", go: "Clone", busy: "Copying it from GitHub and installing its packages…" },
+  clone: { label: "GitHub repo", placeholder: "owner/repo or a github.com link", go: "Clone", busy: "Copying it from GitHub…" },
 };
 
 export const validName = (name: string) => /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/.test(name);

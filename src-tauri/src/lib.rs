@@ -14,6 +14,7 @@ mod project_files;
 mod run;
 mod setup_mac;
 mod tools;
+mod trust;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -34,6 +35,9 @@ pub fn run() {
             setup_mac::install_tool,
             new_project::create_project,
             new_project::clone_project,
+            new_project::install_missing_packages,
+            trust::project_trusted,
+            trust::trust_project,
             project_files::list_dir,
             project_files::read_text_file,
             project_files::write_text_file,
