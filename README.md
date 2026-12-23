@@ -4,7 +4,7 @@ A free, open source workshop for building [Tauri](https://tauri.app) apps. Think
 
 Named after the Hyades, the star cluster in the head of Taurus the bull. Tauri's own logo is Theta Tauri, one of its stars.
 
-> Version 0.2.0, for Mac (Apple Silicon and Intel). Free and use at your own risk.
+> Version 0.2.1, for Mac (Apple Silicon and Intel). Free and use at your own risk.
 
 ## What's in 0.2
 

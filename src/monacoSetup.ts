@@ -8,6 +8,7 @@ import EditorWorker from "monaco-editor/editor/editor.worker?worker";
 import JsonWorker from "monaco-editor/language/json/json.worker?worker";
 import CssWorker from "monaco-editor/language/css/css.worker?worker";
 import HtmlWorker from "monaco-editor/language/html/html.worker?worker";
+import { quietFalseAlarms } from "./typescriptSetup";
 import TsWorker from "monaco-editor/language/typescript/ts.worker?worker";
 
 self.MonacoEnvironment = {
@@ -19,6 +20,9 @@ self.MonacoEnvironment = {
     return new EditorWorker();
   },
 };
+
+const { typescriptDefaults, javascriptDefaults, JsxEmit } = monaco.typescript;
+quietFalseAlarms([typescriptDefaults, javascriptDefaults], JsxEmit.ReactJSX);
 
 monaco.editor.defineTheme("hyades", {
   base: "vs-dark",

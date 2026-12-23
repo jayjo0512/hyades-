@@ -1,6 +1,7 @@
 //! Hyades: the Rust side of the app.
 
 mod claude_connect;
+mod clean_line;
 mod control;
 mod git;
 mod lsp;
