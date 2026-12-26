@@ -27,7 +27,7 @@
     "@vitejs/plugin-react": "^6.0.2",
     "jsdom": "^31.3.0",
     "typescript": "~7.0.2",
-    "vite": "^8.0.16",
+    "vite": "^8.4.5",
     "vitest": "^5.1.2"
   },
   "description": "A free, open source workshop for building Tauri apps",
